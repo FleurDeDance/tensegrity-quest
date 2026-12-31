@@ -54,21 +54,45 @@
   /* ------------------------------------------------------------------------
      PERSISTENCE & HELPERS
      ------------------------------------------------------------------------ */
+  function sanitizeState(parsed) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    const merged = Object.assign(structuredCloneFallback(DEFAULT_STATE), parsed);
+    if (!DATA.SPACES[merged.space]) merged.space = DEFAULT_STATE.space;
+    if (!['low', 'steady', 'playful'].includes(merged.energy)) merged.energy = DEFAULT_STATE.energy;
+    const validDurations = [3, 8, 12, 18];
+    if (!validDurations.includes(Number(merged.duration))) merged.duration = DEFAULT_STATE.duration;
+    if (merged.focusBucket !== 'balanced' && !DATA.BUCKETS[merged.focusBucket]) {
+      merged.focusBucket = 'balanced';
+    }
+    if (!Array.isArray(merged.flaggedJoints)) merged.flaggedJoints = [];
+    merged.flaggedJoints = merged.flaggedJoints.filter((j) => DATA.JOINTS.some((x) => x.id === j));
+    if (!Array.isArray(merged.favorites)) merged.favorites = [...DEFAULT_STATE.favorites];
+    if (!Array.isArray(merged.snoozed)) merged.snoozed = [];
+    if (!Array.isArray(merged.badges)) merged.badges = [];
+    if (!Array.isArray(merged.history)) merged.history = [];
+    if (!Array.isArray(merged.customExercises)) merged.customExercises = [];
+    merged.customExercises = merged.customExercises.filter(
+      (e) => e && typeof e === 'object' && e.id && e.name && DATA.BUCKETS[e.bucket]
+    );
+    const validIds = new Set([
+      ...DATA.EXERCISES.map((e) => e.id),
+      ...merged.customExercises.map((e) => e.id)
+    ]);
+    if (!Array.isArray(merged.deck)) merged.deck = [];
+    merged.deck = merged.deck.filter(
+      (c) => c && typeof c === 'object' && validIds.has(c.exerciseId)
+    );
+    return merged;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return structuredCloneFallback(DEFAULT_STATE);
-      const parsed = JSON.parse(raw);
-      const merged = Object.assign(structuredCloneFallback(DEFAULT_STATE), parsed);
-      // Clean any legacy pole focus or removed pole cards from earlier saves
-      if (merged.focusBucket === 'pole') merged.focusBucket = 'balanced';
-      if (Array.isArray(merged.deck)) {
-        merged.deck = merged.deck.filter((c) => !String(c.exerciseId || '').startsWith('pole_'));
-      }
-      if (Array.isArray(merged.customExercises)) {
-        merged.customExercises = merged.customExercises.filter((e) => e.bucket !== 'pole');
-      }
-      return merged;
+      const clean = sanitizeState(JSON.parse(raw));
+      return clean || structuredCloneFallback(DEFAULT_STATE);
     } catch (e) {
       return structuredCloneFallback(DEFAULT_STATE);
     }
@@ -118,6 +142,9 @@
      COMPATIBILITY FILTERING (SPACE, ENERGY, JOINTS)
      ------------------------------------------------------------------------ */
   function fitsSpace(ex, spaceId) {
+    if (spaceId === 'upstairs' && ex.posture === 'floor') {
+      return false;
+    }
     if (ex.spaces && Array.isArray(ex.spaces)) {
       return ex.spaces.includes(spaceId);
     }
@@ -131,8 +158,8 @@
 
   function fitsEnergy(ex, energy) {
     if (energy === 'low') {
-      // Hashimoto's / Low-BP friendly: low-energy tagged, or floor/seated recovery/proprioception
-      return (ex.energy || []).includes('low') && (ex.posture === 'floor' || ex.posture === 'seated' || ex.bucket === 'recovery' || ex.bucket === 'proprioception' || ex.energy.length === 1);
+      // Hashimoto's / Low-BP friendly: strictly floor or seated low-energy work
+      return (ex.energy || []).includes('low') && (ex.posture === 'floor' || ex.posture === 'seated');
     }
     if (energy === 'steady') {
       return (ex.energy || []).includes('steady') || (ex.energy || []).includes('low');
@@ -175,11 +202,18 @@
     return weighted[Math.floor(Math.random() * weighted.length)];
   }
 
-  function createDeckCard(ex, energyOverride) {
+  function getSideLabels(ex) {
+    if (!ex) return [];
+    if (Array.isArray(ex.sideLabels) && ex.sideLabels.length) return ex.sideLabels;
+    if (ex.perSide) return ['Side 1', 'Side 2'];
+    return [];
+  }
+
+  function createDeckCard(ex, energyOverride, setsOverride = null) {
     const energy = energyOverride || state.energy;
-    let sets = ex.sets || 2;
+    let sets = setsOverride || ex.sets || 2;
     if (energy === 'low' && sets > 2) sets = 2;
-    if (state.duration === 3) sets = Math.min(sets, 2);
+    if (state.duration === 3 && !setsOverride) sets = 1;
     return {
       uid: uid(),
       exerciseId: ex.id,
@@ -191,8 +225,40 @@
     };
   }
 
+  function estimateDeckMinutes() {
+    if (!state.deck.length) return state.duration;
+    let totalSec = 0;
+    state.deck.forEach((card) => {
+      const ex = getExerciseById(card.exerciseId);
+      if (!ex) return;
+      const sides = Math.max(1, getSideLabels(ex).length);
+      const sets = card.sets || ex.sets || 2;
+      if (ex.pacerMode === 'hold' || ex.pacerMode === 'flow') {
+        const sec = card.holdSec || ex.holdSec || 25;
+        totalSec += sets * sides * (sec + 12);
+      } else if (ex.pacerMode === 'breath') {
+        const t = ex.tempo || { inhale: 4, hold: 1, exhale: 7 };
+        const cycleSec = (t.inhale || 4) + (t.hold || 0) + (t.exhale || 7);
+        const reps = card.reps || ex.reps || 6;
+        totalSec += sets * sides * (reps * cycleSec + 10);
+      } else {
+        const t = ex.tempo || { up: 2, hold: 1, down: 3 };
+        const repSec = (t.up || 2) + (t.hold || 0) + (t.down || 3);
+        const reps = card.reps || ex.reps || 8;
+        totalSec += sets * sides * (reps * repSec + 15);
+      }
+    });
+    return Math.max(1, Math.round(totalSec / 60));
+  }
+
   function formatCardDose(card, ex) {
-    const sideTxt = ex.perSide ? ' / side' : '';
+    const sideLabels = getSideLabels(ex);
+    const sideTxt =
+      sideLabels.length === 3
+        ? ' each shape'
+        : sideLabels.length === 2
+          ? ' / side'
+          : '';
     if (ex.pacerMode === 'hold' || ex.pacerMode === 'flow') {
       const sec = card.holdSec || ex.holdSec || 25;
       return `${card.sets} × ${sec}s${sideTxt}`;
@@ -258,7 +324,18 @@
   function dealFreshDeck(opts = {}) {
     const count = targetCardCount(state.duration);
     const keepLocked = opts.keepLocked !== false;
-    const lockedCards = keepLocked ? state.deck.filter((c) => c.locked) : [];
+    let droppedForJoints = 0;
+    const rawLocked = keepLocked ? state.deck.filter((c) => c.locked) : [];
+    const safeLocked = rawLocked.filter((c) => {
+      const ex = getExerciseById(c.exerciseId);
+      if (!ex) return false;
+      if (!fitsJoints(ex, state.flaggedJoints)) {
+        droppedForJoints += 1;
+        return false;
+      }
+      return true;
+    });
+    const lockedCards = safeLocked.slice(0, count);
     const usedIds = new Set(lockedCards.map((c) => c.exerciseId));
     const result = [...lockedCards];
 
@@ -271,23 +348,28 @@
       const ratioB = bucketCounts[b] / DATA.BUCKETS[b].weeklyTarget;
       return ratioA - ratioB;
     });
+    const remainingBuckets = sortedBuckets.filter((b) => b !== 'proprioception');
 
     const focus = state.focusBucket;
+    let relaxedEnergy = false;
 
     while (result.length < count) {
       let desiredBucket = null;
       if (focus !== 'balanced') {
         desiredBucket = focus;
       } else if (state.energy === 'low') {
-        // Gentle low-energy mix: recovery + proprioception + gentle floor stability
-        const lowOrder = ['recovery', 'proprioception', 'shoulders', 'lower', 'core'];
+        // Gentle low-energy mix: recovery + gentle floor/seated stability
+        const lowOrder = ['recovery', 'shoulders', 'lower', 'core', 'proprioception'];
         desiredBucket = lowOrder[result.length % lowOrder.length];
+      } else if (count < 3) {
+        // 3-Min Rule of One: target the LOWEST Armor Ring cleanly
+        desiredBucket = sortedBuckets[result.length % sortedBuckets.length];
       } else {
-        // Start with proprioception warm-up if 3+ cards, then fill lowest armor rings
-        if (result.length === 0 && count >= 3) {
+        // Start with proprioception warm-up on slot 0, then fill lowest non-proprioception armor rings
+        if (result.length === 0) {
           desiredBucket = 'proprioception';
         } else {
-          desiredBucket = sortedBuckets[(result.length - 1 + sortedBuckets.length) % sortedBuckets.length];
+          desiredBucket = remainingBuckets[(result.length - 1) % remainingBuckets.length];
         }
       }
 
@@ -303,13 +385,14 @@
           excludeIds: Array.from(usedIds)
         });
       }
-      // Fallback 2: relax energy if strict low-energy pool exhausted
+      // Fallback 2: relax energy if strict low-energy pool exhausted (never relaxes Joint Guard!)
       if (!pool.length) {
         pool = getCompatiblePool({
           bucket: 'balanced',
           excludeIds: Array.from(usedIds),
           ignoreEnergy: true
         });
+        if (pool.length) relaxedEnergy = true;
       }
       if (!pool.length) break;
 
@@ -334,9 +417,67 @@
     saveState();
     if (!opts.silent) {
       AUDIO.cardSwap();
-      showToast('🎲 Fresh movement deck dealt!');
+      if (droppedForJoints > 0) {
+        showToast(`🛡️ Replaced ${droppedForJoints} locked card(s) to protect flagged joints.`);
+      } else if (relaxedEnergy) {
+        showToast('🎲 Deck dealt (included steady moves to honor your room & joint filters).');
+      } else {
+        showToast('🎲 Fresh movement deck dealt!');
+      }
     }
     renderAll();
+  }
+
+  function autoProtectDeckForJoints(jointId) {
+    if (!state.deck.length || !state.flaggedJoints.length) return;
+    let swappedCount = 0;
+    let removedCount = 0;
+    const nextDeck = [];
+    const reservedIds = new Set(state.deck.map((c) => c.exerciseId));
+
+    state.deck.forEach((card) => {
+      const ex = getExerciseById(card.exerciseId);
+      if (!ex) return;
+      if (fitsJoints(ex, state.flaggedJoints)) {
+        nextDeck.push(card);
+        return;
+      }
+      let altPool = getCompatiblePool({
+        bucket: ex.bucket,
+        excludeIds: Array.from(reservedIds)
+      });
+      if (!altPool.length) {
+        altPool = getCompatiblePool({
+          bucket: 'balanced',
+          excludeIds: Array.from(reservedIds)
+        });
+      }
+      if (!altPool.length) {
+        altPool = getCompatiblePool({
+          bucket: 'balanced',
+          excludeIds: Array.from(reservedIds),
+          ignoreEnergy: true
+        });
+      }
+      const alt = pickWeightedRandom(altPool);
+      if (alt) {
+        reservedIds.add(alt.id);
+        nextDeck.push(createDeckCard(alt));
+        swappedCount += 1;
+      } else {
+        removedCount += 1;
+      }
+    });
+
+    if (swappedCount > 0 || removedCount > 0) {
+      state.deck = nextDeck;
+      state.activeMenuId = null;
+      const jointLabel = DATA.JOINTS.find((j) => j.id === jointId)?.label || 'joint';
+      const parts = [];
+      if (swappedCount) parts.push(`swapped ${swappedCount}`);
+      if (removedCount) parts.push(`removed ${removedCount}`);
+      showToast(`🛡️ Joint Guard auto-${parts.join(' & ')} card(s) to protect ${jointLabel}.`);
+    }
   }
 
   function loadQuickMenu(menuId) {
@@ -348,9 +489,11 @@
       state.activeMenuId = menu.id;
       const pool = getCompatiblePool();
       const pick = pickWeightedRandom(pool.length ? pool : getCompatiblePool({ ignoreEnergy: true }));
-      if (pick) {
-        state.deck = [createDeckCard(pick)];
+      if (!pick) {
+        showToast('No compatible moves match your current filters — try un-snoozing or clearing a joint.');
+        return;
       }
+      state.deck = [createDeckCard(pick, state.energy, 1)];
       state.deckTitle = '⚡ Rule of One (3-Min Spark)';
       state.deckSubtitle = 'Walk in, do this single controlled move, and you have full permission to stop!';
       saveState();
@@ -360,30 +503,63 @@
       return;
     }
 
-    // Switch space smoothly if the menu explicitly belongs to upstairs/downstairs/travel
+    // Switch space, energy & duration cleanly to match the curated menu
     if (menu.space && menu.space !== 'any') {
       state.space = menu.space;
     }
     if (menu.energy) {
       state.energy = menu.energy;
     }
+    if (menu.durationMin) {
+      state.duration = menu.durationMin;
+    }
 
     const cards = [];
+    const reservedIds = new Set(menu.exerciseIds || []);
     const usedIds = new Set();
+    let skippedUnsafe = 0;
+
     (menu.exerciseIds || []).forEach((exId) => {
       let ex = getExerciseById(exId);
       if (!ex) return;
-      // Auto-protect flagged joints even in curated menus!
-      if (!fitsJoints(ex, state.flaggedJoints)) {
-        const altPool = getCompatiblePool({
+
+      const needsSwap =
+        !fitsJoints(ex, state.flaggedJoints) ||
+        !fitsSpace(ex, state.space) ||
+        state.snoozed.includes(ex.id) ||
+        usedIds.has(ex.id);
+
+      if (needsSwap) {
+        const excludeList = Array.from(new Set([...usedIds, ...reservedIds]));
+        let altPool = getCompatiblePool({
           bucket: ex.bucket,
-          excludeIds: Array.from(usedIds)
+          excludeIds: excludeList
         });
+        if (!altPool.length) {
+          altPool = getCompatiblePool({
+            bucket: 'balanced',
+            excludeIds: excludeList
+          });
+        }
+        if (!altPool.length) {
+          altPool = getCompatiblePool({
+            bucket: 'balanced',
+            excludeIds: excludeList,
+            ignoreEnergy: true
+          });
+        }
         const alt = pickWeightedRandom(altPool);
-        if (alt) ex = alt;
+        if (alt) {
+          ex = alt;
+        } else {
+          skippedUnsafe += 1;
+          return;
+        }
       }
+
       usedIds.add(ex.id);
-      cards.push(createDeckCard(ex, menu.energy));
+      reservedIds.add(ex.id);
+      cards.push(createDeckCard(ex, menu.energy, menu.setsOverride || null));
     });
 
     state.deck = cards;
@@ -392,7 +568,11 @@
     state.deckSubtitle = menu.subtitle;
     saveState();
     AUDIO.cardSwap();
-    showToast(`Loaded: ${menu.title}`);
+    if (skippedUnsafe > 0) {
+      showToast(`Loaded ${menu.title} (skipped ${skippedUnsafe} move(s) to honor Joint Guard).`);
+    } else {
+      showToast(`Loaded: ${menu.title}`);
+    }
     renderAll();
   }
 
@@ -404,6 +584,7 @@
     const excludeIds = state.deck.map((c) => c.exerciseId);
 
     // Prefer same bucket first, then any compatible move
+    let relaxedEnergy = false;
     let pool = getCompatiblePool({
       bucket: currentEx ? currentEx.bucket : 'balanced',
       excludeIds
@@ -413,6 +594,7 @@
     }
     if (!pool.length) {
       pool = getCompatiblePool({ bucket: 'balanced', excludeIds, ignoreEnergy: true });
+      if (pool.length) relaxedEnergy = true;
     }
     if (!pool.length) {
       showToast('No other compatible moves available for current filters.');
@@ -423,6 +605,7 @@
     const newCard = createDeckCard(pick);
     newCard.locked = currentCard.locked;
     state.deck[idx] = newCard;
+    state.activeMenuId = null;
     state.swapsMade = (state.swapsMade || 0) + 1;
 
     const unlocked = [];
@@ -430,12 +613,16 @@
 
     saveState();
     AUDIO.cardSwap();
-    showToast(`🎲 Swapped to: ${pick.name}`);
+    showToast(
+      relaxedEnergy
+        ? `🎲 Swapped to: ${pick.name} (steady-energy fallback)`
+        : `🎲 Swapped to: ${pick.name}`
+    );
     renderAll();
 
     // If runner is open and we swapped the active card, refresh runner seamlessly
     if (runner.open && runner.cardIndex === idx) {
-      stopPacer();
+      stopPacer(false);
       runner.currentSet = 1;
       runner.sideIndex = 0;
       renderRunner();
@@ -561,6 +748,7 @@
      GUIDED SESSION RUNNER & VISUAL/AUDIO TEMPO + BREATH PACER
      ------------------------------------------------------------------------ */
   function openRunner() {
+    state.deck = state.deck.filter((c) => !!getExerciseById(c.exerciseId));
     if (!state.deck.length) {
       showToast('Deal or add a movement card first!');
       return;
@@ -569,7 +757,7 @@
     runner.cardIndex = 0;
     runner.currentSet = 1;
     runner.sideIndex = 0;
-    stopPacer();
+    stopPacer(false);
     document.getElementById('runnerModal').classList.remove('hidden');
     renderRunner();
   }
@@ -592,6 +780,8 @@
     if (!item) return;
     const { card, ex } = item;
     const bucket = DATA.BUCKETS[ex.bucket];
+    const sideLabels = getSideLabels(ex);
+    const totalSides = Math.max(1, sideLabels.length);
 
     // Dots
     document.getElementById('runnerDots').innerHTML = state.deck
@@ -607,9 +797,27 @@
       <span class="pill pill-posture">${capitalize(ex.posture || 'standing')}</span>
     `;
 
+    // Joint Guard safety warning inside Runner if a flagged joint is ever loaded
+    const warnEl = document.getElementById('runnerJointWarning');
+    if (warnEl) {
+      const conflicts = (ex.jointLoad || []).filter((j) => state.flaggedJoints.includes(j));
+      if (conflicts.length) {
+        const names = conflicts
+          .map((id) => DATA.JOINTS.find((j) => j.id === id)?.label || id)
+          .join(', ');
+        warnEl.textContent = `⚠️ Joint Guard Alert: this move loads your flagged ${names}. Tap "🎲 Swap Move" above for a safer alternative.`;
+        warnEl.classList.remove('hidden');
+      } else {
+        warnEl.classList.add('hidden');
+      }
+    }
+
     document.getElementById('runnerMoveName').textContent = ex.name;
 
-    const sideText = ex.perSide ? ` · Side ${runner.sideIndex + 1} of 2` : '';
+    const sideText =
+      sideLabels.length > 0
+        ? ` · ${sideLabels[runner.sideIndex] || `Side ${runner.sideIndex + 1}`} (${runner.sideIndex + 1}/${totalSides})`
+        : '';
     document.getElementById('runnerSetPill').textContent =
       `Card ${runner.cardIndex + 1}/${state.deck.length} · Set ${runner.currentSet} of ${card.sets}${sideText} · ${formatCardDose(card, ex)}`;
 
@@ -620,14 +828,15 @@
       : '';
 
     const isLastCard = runner.cardIndex === state.deck.length - 1;
-    const isLastSide = !ex.perSide || runner.sideIndex === 1;
+    const isLastSide = runner.sideIndex >= totalSides - 1;
     const isLastSet = runner.currentSet >= card.sets && isLastSide;
 
     const nextBtn = document.getElementById('btnRunnerNext');
     if (isLastCard && isLastSet) {
       nextBtn.textContent = 'Finish & Bank Quest ✦';
     } else if (!isLastSide) {
-      nextBtn.textContent = 'Switch to Side 2 →';
+      const nextSideName = sideLabels[runner.sideIndex + 1] || `Side ${runner.sideIndex + 2}`;
+      nextBtn.textContent = `Switch to ${nextSideName} →`;
     } else if (runner.currentSet < card.sets) {
       nextBtn.textContent = `Next Set (${runner.currentSet + 1}/${card.sets}) →`;
     } else {
@@ -652,6 +861,13 @@
     }
     if (ex.pacerMode === 'tempo') {
       const t = ex.tempo || { up: 2, hold: 1, down: 3, labels: ['Lift / Press', 'Control Pause', 'Slow Lower'] };
+      if (ex.phaseOrder === 'down-hold-up') {
+        return [
+          { key: 'down', label: t.labels[0] || 'Slow Lower', sec: t.down || 3, orb: 'contract' },
+          { key: 'hold', label: t.labels[1] || 'Pause Soft', sec: t.hold || 1, orb: 'hold-glow' },
+          { key: 'up', label: t.labels[2] || 'Rise Soft-Knee', sec: t.up || 2, orb: 'expand' }
+        ].filter((p) => p.sec > 0);
+      }
       return [
         { key: 'up', label: t.labels[0] || 'Move Smoothly', sec: t.up || 2, orb: 'expand' },
         { key: 'hold', label: t.labels[1] || 'Pause Soft', sec: t.hold || 1, orb: 'hold-glow' },
@@ -662,12 +878,15 @@
   }
 
   function resetPacerVisual() {
-    stopPacer();
+    stopPacer(false);
     const item = getActiveRunnerCard();
     if (!item) return;
     const { card, ex } = item;
     const orb = document.getElementById('pacerOrb');
+    orb.style.transitionDuration = '';
     orb.className = 'pacer-orb';
+    runner.phaseIdx = 0;
+    runner.phaseRemaining = 0;
 
     const labelEl = document.getElementById('pacerPhaseLabel');
     const countEl = document.getElementById('pacerCount');
@@ -689,30 +908,43 @@
       const t = ex.tempo || { up: 2, hold: 1, down: 3 };
       runner.repCount = 1;
       labelEl.textContent = 'Slow Tempo';
-      countEl.textContent = `${t.up || 2}-${t.hold || 1}-${t.down || 3}`;
+      countEl.textContent =
+        ex.phaseOrder === 'down-hold-up'
+          ? `${t.down || 3}-${t.hold || 1}-${t.up || 2}`
+          : `${t.up || 2}-${t.hold || 1}-${t.down || 3}`;
       subEl.textContent = `${card.reps || ex.reps || 8} controlled reps`;
     }
     document.getElementById('btnPacerPlay').textContent = '▶ Start Pacer';
   }
 
-  function stopPacer() {
+  function stopPacer(isPause = false) {
     if (runner.timerId) {
       clearInterval(runner.timerId);
       runner.timerId = null;
     }
     runner.running = false;
     const playBtn = document.getElementById('btnPacerPlay');
-    if (playBtn) playBtn.textContent = '▶ Start Pacer';
+    if (playBtn) {
+      playBtn.textContent = isPause ? '▶ Resume Pacer' : '▶ Start Pacer';
+    }
   }
 
   function togglePacer() {
     if (runner.running) {
-      stopPacer();
+      stopPacer(true);
       return;
     }
     const item = getActiveRunnerCard();
     if (!item) return;
     const { card, ex } = item;
+    const sideLabels = getSideLabels(ex);
+    const hasMoreSides = sideLabels.length > 0 && runner.sideIndex < sideLabels.length - 1;
+    const doneTitle = hasMoreSides
+      ? `${sideLabels[runner.sideIndex]} Done!`
+      : 'Set Complete!';
+    const doneSub = hasMoreSides
+      ? `Tap Switch to ${sideLabels[runner.sideIndex + 1]} →`
+      : 'Rest 45–60s or continue';
 
     runner.running = true;
     document.getElementById('btnPacerPlay').textContent = '⏸ Pause Pacer';
@@ -732,6 +964,7 @@
         labelEl.textContent = ex.pacerMode === 'flow' ? 'Move With Breath' : 'Hold Soft & Steady';
         countEl.textContent = `${runner.holdRemaining}s`;
         subEl.textContent = 'Stop early if form wobbles';
+        orb.style.transitionDuration = '3.5s';
         orb.className = 'pacer-orb ' + (breatheToggle ? 'expand' : 'hold-glow');
       };
       updateHoldUI();
@@ -739,11 +972,12 @@
         runner.holdRemaining -= 1;
         if (runner.holdRemaining % 4 === 0) breatheToggle = !breatheToggle;
         if (runner.holdRemaining <= 0) {
-          stopPacer();
+          stopPacer(false);
+          orb.style.transitionDuration = '';
           orb.className = 'pacer-orb';
-          labelEl.textContent = 'Set Complete!';
+          labelEl.textContent = doneTitle;
           countEl.textContent = '✓';
-          subEl.textContent = 'Nice control';
+          subEl.textContent = doneSub;
           AUDIO.setDone();
         } else {
           if (runner.holdRemaining <= 3) AUDIO.tick(false);
@@ -753,14 +987,17 @@
       return;
     }
 
-    // Tempo or Breath multi-phase pacer
+    // Tempo or Breath multi-phase pacer (preserves current phase when resuming from Pause!)
     const phases = buildPhasesForExercise(ex);
     const totalReps = card.reps || ex.reps || 8;
-    if (runner.repCount > totalReps) runner.repCount = 1;
-    runner.phaseIdx = 0;
-    runner.phaseRemaining = phases[0].sec;
+    const isFreshStart = runner.phaseRemaining <= 0 || runner.repCount > totalReps;
+    if (isFreshStart) {
+      if (runner.repCount > totalReps) runner.repCount = 1;
+      runner.phaseIdx = 0;
+      runner.phaseRemaining = phases[0].sec;
+    }
 
-    const applyPhaseUI = () => {
+    const applyPhaseUI = (isPhaseStart = false) => {
       const p = phases[runner.phaseIdx];
       labelEl.textContent = p.label;
       countEl.textContent = `${runner.phaseRemaining}`;
@@ -768,11 +1005,14 @@
         ex.pacerMode === 'breath'
           ? `Breath ${runner.repCount} of ${totalReps}`
           : `Rep ${runner.repCount} of ${totalReps}`;
+      if (isPhaseStart) {
+        orb.style.transitionDuration = `${Math.max(0.6, runner.phaseRemaining)}s`;
+      }
       orb.className = 'pacer-orb ' + p.orb;
     };
 
-    AUDIO.phase(phases[0].key);
-    applyPhaseUI();
+    AUDIO.phase(phases[runner.phaseIdx].key);
+    applyPhaseUI(true);
 
     runner.timerId = setInterval(() => {
       runner.phaseRemaining -= 1;
@@ -782,21 +1022,24 @@
           runner.phaseIdx = 0;
           runner.repCount += 1;
           if (runner.repCount > totalReps) {
-            stopPacer();
+            stopPacer(false);
+            runner.phaseRemaining = 0;
+            orb.style.transitionDuration = '';
             orb.className = 'pacer-orb';
-            labelEl.textContent = 'Set Complete!';
+            labelEl.textContent = doneTitle;
             countEl.textContent = '✓';
-            subEl.textContent = 'Rest 45–60s or continue';
+            subEl.textContent = doneSub;
             AUDIO.setDone();
             return;
           }
         }
         runner.phaseRemaining = phases[runner.phaseIdx].sec;
         AUDIO.phase(phases[runner.phaseIdx].key);
+        applyPhaseUI(true);
       } else {
         AUDIO.tick(true);
+        applyPhaseUI(false);
       }
-      applyPhaseUI();
     }, 1000);
   }
 
@@ -804,10 +1047,11 @@
     const item = getActiveRunnerCard();
     if (!item) return;
     const { card, ex } = item;
-    stopPacer();
+    const totalSides = Math.max(1, getSideLabels(ex).length);
+    stopPacer(false);
 
-    if (ex.perSide && runner.sideIndex === 0) {
-      runner.sideIndex = 1;
+    if (runner.sideIndex < totalSides - 1) {
+      runner.sideIndex += 1;
       AUDIO.cardSwap();
       renderRunner();
       return;
@@ -834,15 +1078,20 @@
   }
 
   function retreatRunner() {
-    stopPacer();
-    if (runner.sideIndex === 1) {
-      runner.sideIndex = 0;
+    stopPacer(false);
+    const item = getActiveRunnerCard();
+    const curTotalSides = item ? Math.max(1, getSideLabels(item.ex).length) : 1;
+    if (runner.sideIndex > 0) {
+      runner.sideIndex -= 1;
     } else if (runner.currentSet > 1) {
       runner.currentSet -= 1;
+      runner.sideIndex = curTotalSides - 1;
     } else if (runner.cardIndex > 0) {
       runner.cardIndex -= 1;
-      runner.currentSet = 1;
-      runner.sideIndex = 0;
+      const prevCard = state.deck[runner.cardIndex];
+      const prevEx = prevCard ? getExerciseById(prevCard.exerciseId) : null;
+      runner.currentSet = prevCard ? prevCard.sets : 1;
+      runner.sideIndex = prevEx ? Math.max(0, getSideLabels(prevEx).length - 1) : 0;
     }
     renderRunner();
   }
@@ -885,17 +1134,18 @@
     const goalPct = Math.min(100, Math.round((r7Count / Math.max(1, state.weeklyFloor)) * 100));
     const nextB = getLowestBucket();
 
+    const estMin = estimateDeckMinutes();
     document.getElementById('missionHeading').textContent =
       state.deck.length === 1
-        ? `Today’s 3-Min Spark: 1 Controlled Move`
-        : `Today’s ${state.duration}-Min Quest (${state.deck.length} Cards Ready)`;
+        ? `Today’s ${estMin}-Min Spark: 1 Controlled Move`
+        : `Today’s ${estMin}-Min Quest (${state.deck.length} Cards Ready)`;
     document.getElementById('missionGoalLabel').textContent =
       r7Count >= state.weeklyFloor
         ? `Weekly Goal Met: ${r7Count} of ${state.weeklyFloor} ✓`
         : `Weekly Goal: ${r7Count} of ${state.weeklyFloor} sessions`;
     document.getElementById('missionGoalFill').style.width = `${goalPct}%`;
     document.getElementById('missionNextFocus').textContent = `Next focus: ${nextB.icon} ${nextB.name}`;
-    document.getElementById('btnStartSession').textContent = `▶ Start ${state.duration}-Min Session`;
+    document.getElementById('btnStartSession').textContent = `▶ Start ~${estMin}-Min Session`;
 
     // Compact summary pills
     const spaceObj = DATA.SPACES[state.space];
@@ -906,7 +1156,7 @@
     document.getElementById('settingsSummaryPills').innerHTML = `
       <span class="summary-pill">${spaceObj.icon} ${spaceObj.shortLabel}</span>
       <span class="summary-pill">${energyLabel}</span>
-      <span class="summary-pill">⏱ ${state.duration} min</span>
+      <span class="summary-pill">⏱ ~${estMin} min</span>
       ${jointPill}
     `;
 
@@ -1229,7 +1479,7 @@
     const pool = getCompatiblePool({
       ignoreSpace: showAll,
       ignoreEnergy: showAll,
-      ignoreJoints: showAll
+      ignoreJoints: false
     }).filter((ex) => {
       if (!query) return true;
       return (
@@ -1242,7 +1492,7 @@
 
     const listEl = document.getElementById('pickerList');
     if (!pool.length) {
-      listEl.innerHTML = `<p class="muted-text" style="text-align:center;padding:18px;">No matches found. Try checking "Show all rooms".</p>`;
+      listEl.innerHTML = `<p class="muted-text" style="text-align:center;padding:18px;">No Joint-Guard-safe matches found. Try checking "Show all rooms" or adjusting your Joint Guard.</p>`;
       return;
     }
 
@@ -1250,12 +1500,12 @@
       .map((ex) => {
         const b = DATA.BUCKETS[ex.bucket];
         const already = inDeck.has(ex.id);
-        return `<button class="picker-item" data-pick-ex="${ex.id}">
+        return `<button class="picker-item" data-pick-ex="${ex.id}" ${already ? 'disabled' : ''}>
           <div>
-            <div class="picker-item-title">${b.icon} ${escapeHtml(ex.name)} ${already ? '<span class="muted-inline">(in deck)</span>' : ''}</div>
+            <div class="picker-item-title">${b.icon} ${escapeHtml(ex.name)} ${already ? '<span class="muted-inline">(already in deck)</span>' : ''}</div>
             <div class="picker-item-sub">${b.name} · ${capitalize(ex.posture || 'standing')} · ${(ex.equipment || []).map((eq) => DATA.EQUIPMENT_LABELS[eq] || eq).join(', ')}</div>
           </div>
-          <span class="pill pill-chain">${pickerContext?.mode === 'swap' ? 'Swap' : 'Add'}</span>
+          <span class="pill pill-chain">${already ? 'In Deck' : pickerContext?.mode === 'swap' ? 'Swap' : 'Add'}</span>
         </button>`;
       })
       .join('');
@@ -1351,15 +1601,17 @@
       dealFreshDeck({ keepLocked: false });
     });
 
-    // Joint check-in chips
+    // Joint check-in chips (auto-protects active deck immediately!)
     document.getElementById('jointChips').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-joint]');
       if (!chip) return;
       const j = chip.dataset.joint;
-      if (state.flaggedJoints.includes(j)) {
-        state.flaggedJoints = state.flaggedJoints.filter((x) => x !== j);
-      } else {
+      const adding = !state.flaggedJoints.includes(j);
+      if (adding) {
         state.flaggedJoints.push(j);
+        autoProtectDeckForJoints(j);
+      } else {
+        state.flaggedJoints = state.flaggedJoints.filter((x) => x !== j);
       }
       saveState();
       AUDIO.cardSwap();
@@ -1439,6 +1691,7 @@
         renderQuestView();
       } else if (action === 'remove') {
         state.deck = state.deck.filter((c) => c.uid !== cardUid);
+        state.activeMenuId = null;
         saveState();
         renderQuestView();
       } else if (action === 'dose-plus') {
@@ -1476,9 +1729,13 @@
     document.getElementById('pickerShowAll').addEventListener('change', renderPickerList);
     document.getElementById('pickerList').addEventListener('click', (e) => {
       const item = e.target.closest('[data-pick-ex]');
-      if (!item || !pickerContext) return;
+      if (!item || item.disabled || !pickerContext) return;
       const ex = getExerciseById(item.dataset.pickEx);
       if (!ex) return;
+      if (state.deck.some((c) => c.exerciseId === ex.id)) {
+        showToast('That move is already in your deck.');
+        return;
+      }
 
       if (pickerContext.mode === 'swap') {
         const idx = state.deck.findIndex((c) => c.uid === pickerContext.cardUid);
@@ -1486,11 +1743,13 @@
           const locked = state.deck[idx].locked;
           state.deck[idx] = createDeckCard(ex);
           state.deck[idx].locked = locked;
+          state.swapsMade = (state.swapsMade || 0) + 1;
           unlockBadge('card_alchemist');
         }
       } else {
         state.deck.push(createDeckCard(ex));
       }
+      state.activeMenuId = null;
       saveState();
       AUDIO.cardSwap();
       closePicker();
@@ -1559,7 +1818,9 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(reader.result);
-          state = Object.assign(structuredCloneFallback(DEFAULT_STATE), parsed);
+          const clean = sanitizeState(parsed);
+          if (!clean) throw new Error('Invalid backup structure');
+          state = clean;
           saveState();
           renderAll();
           showToast('Backup restored!');
@@ -1568,6 +1829,7 @@
         }
       };
       reader.readAsText(file);
+      e.target.value = '';
     });
 
     // Move Codex Events
@@ -1583,7 +1845,12 @@
       if (addBtn) {
         const ex = getExerciseById(addBtn.dataset.codexAdd);
         if (ex) {
+          if (state.deck.some((c) => c.exerciseId === ex.id)) {
+            showToast(`"${ex.name}" is already in your Quest Deck`);
+            return;
+          }
           state.deck.push(createDeckCard(ex));
+          state.activeMenuId = null;
           saveState();
           AUDIO.cardSwap();
           renderAll();
@@ -1624,24 +1891,49 @@
       const name = document.getElementById('cmName').value.trim();
       if (!name) return;
       const pacer = document.getElementById('cmPacer').value;
+      const energyChoice = document.getElementById('cmEnergy').value;
+      const doseRaw = (document.getElementById('cmDose').value || '').trim();
       const spaces = [];
       if (document.getElementById('cmUpstairs').checked) spaces.push('upstairs');
       if (document.getElementById('cmDownstairs').checked) spaces.push('downstairs');
       if (document.getElementById('cmTravel').checked) spaces.push('travel');
+      const finalSpaces = spaces.length ? spaces : ['upstairs', 'downstairs', 'travel'];
+
+      // Parse user's Dose Label (e.g. "2 × 8 slow reps", "3 x 20s per side", "1 × 6 breaths")
+      const doseMatch = doseRaw.match(/(\d+)\s*[x×]\s*(\d+)\s*(s|sec)?/i);
+      const parsedSets = doseMatch ? Math.max(1, Math.min(5, Number(doseMatch[1]))) : 2;
+      const parsedVal = doseMatch ? Math.max(1, Math.min(180, Number(doseMatch[2]))) : null;
+      const parsedPerSide = /per\s*side|each\s*(side|way|leg|arm)/i.test(doseRaw);
+
+      const energyList =
+        energyChoice === 'low'
+          ? ['low', 'steady', 'playful']
+          : energyChoice === 'steady'
+            ? ['steady', 'playful']
+            : ['playful'];
+
+      const posture =
+        energyChoice === 'low'
+          ? finalSpaces.includes('upstairs') && !finalSpaces.includes('downstairs')
+            ? 'seated'
+            : 'floor'
+          : 'standing';
 
       const newEx = {
         id: 'custom_' + Date.now().toString(36),
         name,
         bucket: document.getElementById('cmBucket').value,
         chainType: 'ckc',
-        spaces: spaces.length ? spaces : ['upstairs', 'downstairs', 'travel'],
+        spaces: finalSpaces,
         equipment: ['none'],
-        energy: [document.getElementById('cmEnergy').value, 'steady', 'playful'],
-        posture: document.getElementById('cmEnergy').value === 'low' ? 'floor' : 'standing',
+        energy: energyList,
+        posture,
         jointLoad: [],
-        sets: 2,
-        reps: pacer === 'breath' ? 6 : 8,
-        holdSec: pacer === 'flow' ? 60 : 25,
+        dose: doseRaw || undefined,
+        sets: parsedSets,
+        reps: pacer === 'hold' || pacer === 'flow' ? null : (parsedVal || (pacer === 'breath' ? 6 : 8)),
+        holdSec: pacer === 'hold' || pacer === 'flow' ? (parsedVal || (pacer === 'flow' ? 60 : 25)) : null,
+        perSide: parsedPerSide,
         pacerMode: pacer,
         tempo:
           pacer === 'breath'
@@ -1654,6 +1946,7 @@
       };
       state.customExercises.push(newEx);
       state.deck.push(createDeckCard(newEx));
+      state.activeMenuId = null;
       saveState();
       e.target.reset();
       document.getElementById('customMoveModal').classList.add('hidden');

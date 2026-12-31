@@ -9,34 +9,51 @@ window.TQ_AUDIO = (function () {
 
   function ensureContext() {
     if (!enabled) return null;
-    if (!ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
-      ctx = new AudioCtx();
+    try {
+      if (!ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        ctx = new AudioCtx();
+      }
+      return ctx;
+    } catch (_) {
+      return null;
     }
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+  }
+
+  function scheduleTone(audio, freq, duration, type, volume, delay) {
+    try {
+      if (!audio || audio.state !== 'running') return;
+      const now = audio.currentTime + delay;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(volume, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(audio.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.03);
+    } catch (_) {
+      // Ignore Web Audio scheduling errors in restricted contexts
     }
-    return ctx;
   }
 
   function playTone(freq, duration = 0.22, type = 'sine', volume = 0.08, delay = 0) {
     const audio = ensureContext();
     if (!audio) return;
-    const now = audio.currentTime + delay;
-    const osc = audio.createOscillator();
-    const gain = audio.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(volume, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    osc.connect(gain);
-    gain.connect(audio.destination);
-    osc.start(now);
-    osc.stop(now + duration + 0.03);
+    if (audio.state === 'suspended' || audio.state === 'interrupted') {
+      audio
+        .resume()
+        .then(() => scheduleTone(audio, freq, duration, type, volume, delay))
+        .catch(() => {});
+      return;
+    }
+    scheduleTone(audio, freq, duration, type, volume, delay);
   }
 
   return {
