@@ -1972,6 +1972,20 @@
         document.getElementById('customMoveModal').classList.add('hidden');
       }
     });
+
+    function stopAllMediaAndTimers() {
+      stopPacer(false);
+      if (AUDIO && typeof AUDIO.stopAll === 'function') {
+        AUDIO.stopAll();
+      }
+    }
+    window.addEventListener('pagehide', stopAllMediaAndTimers);
+    window.addEventListener('beforeunload', stopAllMediaAndTimers);
+    window.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'fddStopAudio') {
+        stopAllMediaAndTimers();
+      }
+    });
   }
 
   /* ------------------------------------------------------------------------

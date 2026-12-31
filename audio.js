@@ -97,6 +97,13 @@ window.TQ_AUDIO = (function () {
       notes.forEach((n, idx) => {
         playTone(n, 0.48, 'sine', 0.075, idx * 0.11);
       });
+    },
+    stopAll() {
+      if (ctx) {
+        try {
+          ctx.suspend().catch(() => {});
+        } catch (_) {}
+      }
     }
   };
 })();
