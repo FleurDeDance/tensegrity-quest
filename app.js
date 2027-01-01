@@ -12,7 +12,7 @@
   const DEFAULT_STATE = {
     theme: 'studio',
     soundEnabled: true,
-    space: 'downstairs',
+    space: 'upstairs',
     energy: 'steady',
     duration: 8,
     focusBucket: 'balanced',
@@ -1124,8 +1124,8 @@
     const pill = document.getElementById('headerFloorPill');
     pill.classList.toggle('met', floorMet);
     document.getElementById('headerFloorText').textContent = floorMet
-      ? `Floor Met: ${r7Count}/${state.weeklyFloor} ✓`
-      : `Floor: ${r7Count}/${state.weeklyFloor}`;
+      ? `Goal Met: ${r7Count}/${state.weeklyFloor} ✓`
+      : `Goal: ${r7Count}/${state.weeklyFloor}`;
   }
 
   function renderQuestView() {
@@ -1151,14 +1151,21 @@
     const spaceObj = DATA.SPACES[state.space];
     const energyLabel = state.energy === 'low' ? '🌿 Low / Floor' : state.energy === 'playful' ? '✨ Playful' : '⚖️ Steady';
     const jointPill = state.flaggedJoints.length
-      ? `<span class="summary-pill warn">🛡️ Guarding ${state.flaggedJoints.length} joint${state.flaggedJoints.length === 1 ? '' : 's'}</span>`
-      : `<span class="summary-pill">🛡️ All Joints Clear</span>`;
+      ? `<button type="button" class="summary-pill summary-pill-btn warn" data-open-joint-guard="1">🛡️ Guarding ${state.flaggedJoints.length} joint${state.flaggedJoints.length === 1 ? '' : 's'}</button>`
+      : `<button type="button" class="summary-pill summary-pill-btn" data-open-joint-guard="1">🛡️ All Joints Clear</button>`;
     document.getElementById('settingsSummaryPills').innerHTML = `
       <span class="summary-pill">${spaceObj.icon} ${spaceObj.shortLabel}</span>
       <span class="summary-pill">${energyLabel}</span>
       <span class="summary-pill">⏱ ~${estMin} min</span>
       ${jointPill}
     `;
+    const quickJgBtn = document.getElementById('btnQuickJointGuard');
+    if (quickJgBtn) {
+      quickJgBtn.textContent = state.flaggedJoints.length
+        ? `🛡️ Joint Guard (${state.flaggedJoints.length})`
+        : '🛡️ Joint Guard';
+      quickJgBtn.classList.toggle('jg-active', state.flaggedJoints.length > 0);
+    }
 
     // Pre-set banner
     const banner = document.getElementById('presetBanner');
@@ -1648,6 +1655,56 @@
       toggleDrawer('presetsDrawer', 'btnTogglePresets', 'customizeDrawer', 'btnToggleCustomize', '📋 Presets ▴', '📋 Presets ▾');
     });
 
+    const openJointGuardPanel = () => {
+      const drawer = document.getElementById('customizeDrawer');
+      const btn = document.getElementById('btnToggleCustomize');
+      const otherDrawer = document.getElementById('presetsDrawer');
+      const otherBtn = document.getElementById('btnTogglePresets');
+      if (drawer.classList.contains('hidden')) {
+        drawer.classList.remove('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+        btn.textContent = '⚙ Customize ▴';
+      }
+      if (otherDrawer && !otherDrawer.classList.contains('hidden')) {
+        otherDrawer.classList.add('hidden');
+        otherBtn.setAttribute('aria-expanded', 'false');
+        otherBtn.textContent = '📋 Presets ▾';
+      }
+      const jc = document.querySelector('.joint-checkin');
+      if (jc) {
+        jc.classList.remove('jg-highlight');
+        void jc.offsetWidth;
+        jc.classList.add('jg-highlight');
+        window.scrollTo({
+          top: Math.max(0, jc.getBoundingClientRect().top + window.scrollY - 24),
+          behavior: 'smooth'
+        });
+      }
+    };
+
+    const btnQuickJg = document.getElementById('btnQuickJointGuard');
+    if (btnQuickJg) btnQuickJg.addEventListener('click', openJointGuardPanel);
+    document.getElementById('settingsSummaryPills').addEventListener('click', (e) => {
+      if (e.target.closest('[data-open-joint-guard]')) openJointGuardPanel();
+    });
+
+    const openBasicsModal = () => {
+      const m = document.getElementById('basicsModal');
+      if (m) m.classList.remove('hidden');
+    };
+    const closeBasicsModal = () => {
+      const m = document.getElementById('basicsModal');
+      if (m) m.classList.add('hidden');
+    };
+    const btnOpenBasics = document.getElementById('btnOpenBasics');
+    const btnHeroBasics = document.getElementById('btnHeroBasics');
+    const btnBasicsClose = document.getElementById('btnBasicsClose');
+    const btnBasicsDone = document.getElementById('btnBasicsDone');
+    if (btnOpenBasics) btnOpenBasics.addEventListener('click', openBasicsModal);
+    if (btnHeroBasics) btnHeroBasics.addEventListener('click', openBasicsModal);
+    if (btnBasicsClose) btnBasicsClose.addEventListener('click', closeBasicsModal);
+    if (btnBasicsDone) btnBasicsDone.addEventListener('click', closeBasicsModal);
+
     document.getElementById('btnRollDeck').addEventListener('click', () => dealFreshDeck({ keepLocked: true }));
     document.getElementById('btnRollDeckDrawer').addEventListener('click', () => {
       dealFreshDeck({ keepLocked: true });
@@ -1970,6 +2027,8 @@
         closePicker();
         document.getElementById('completeModal').classList.add('hidden');
         document.getElementById('customMoveModal').classList.add('hidden');
+        const bm = document.getElementById('basicsModal');
+        if (bm) bm.classList.add('hidden');
       }
     });
 
