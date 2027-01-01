@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Tensegrity Quest" />
   <title>Tensegrity Quest — Hypermobility Micro-Workout Deck</title>
-  <link rel="stylesheet" href="styles.css?v=1.2.0" />
+  <link rel="stylesheet" href="styles.css?v=1.3.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,13 +21,16 @@
       </div>
 
       <div class="topbar-status">
-        <div class="floor-pill" id="headerFloorPill" title="Weekly minimum floor — floors, not ceilings!">
+        <div class="floor-pill" id="headerFloorPill" title="Weekly minimum goal — floors, not ceilings!">
           <span class="floor-dot"></span>
-          <span id="headerFloorText">Floor: 0 / 2</span>
+          <span id="headerFloorText">Goal: 0 / 2</span>
         </div>
         <div class="xp-pill" id="headerXpPill" title="Tensegrity XP">
           <span id="headerXpText">0 XP</span>
         </div>
+        <button class="icon-pill-btn" id="btnOpenBasics" title="New to Tensegrity Quest? Plain-English Basics" aria-label="How Tensegrity Quest works">
+          ? Basics
+        </button>
         <button class="icon-btn" id="btnSoundToggle" title="Toggle gentle studio audio" aria-label="Toggle sound">
           🔊
         </button>
@@ -77,14 +80,22 @@
               <div class="hero-eyebrow">Goal · Joint Stability Without Burnout</div>
               <h2 class="mission-title" id="missionHeading">Ready for a Quick Joint-Stability Session</h2>
               <p class="mission-sub" id="missionSub">
-                Designed with <strong>hypermobile movers</strong> in mind — and great joint stability for every body. Move slowly with soft, unlocked joints and complete <strong>2 short sessions a week</strong>; stopping early before fatigue always counts.
+                Designed with <strong>hypermobile movers</strong> in mind — and great joint stability for every body. Move slowly with soft, unlocked joints and aim for <strong>2 short sessions a week</strong>; stopping early before fatigue always counts.
               </p>
+              <div class="mission-steps-inline" aria-label="How to start">
+                <span><strong>1.</strong> Tap Joint Guard for tender joints</span>
+                <span aria-hidden="true">·</span>
+                <span><strong>2.</strong> Swap any card in 1 tap</span>
+                <span aria-hidden="true">·</span>
+                <span><strong>3.</strong> Press Start Guided Session</span>
+              </div>
             </div>
             <div class="mission-cta-col">
               <button class="btn-accent btn-hero-start" id="btnStartSession">▶ Start Guided Session</button>
               <div class="mission-sub-actions">
                 <button class="btn-ghost-sm" id="btnRollDeck">🎲 Deal New</button>
                 <button class="btn-ghost-sm" id="btnQuickComplete" title="Log this deck complete without running the pacer">✓ Quick Log</button>
+                <button class="btn-ghost-sm" id="btnHeroBasics" title="Plain-English guide to Soft Joints, 360° Breath, and Smart Stops">📘 How It Works</button>
               </div>
             </div>
           </div>
@@ -101,6 +112,7 @@
           <div class="summary-bar">
             <div class="summary-pills" id="settingsSummaryPills"></div>
             <div class="summary-toggles">
+              <button class="btn-secondary btn-compact" id="btnQuickJointGuard" title="Protect tender or unstable joints right now">🛡️ Joint Guard</button>
               <button class="btn-secondary btn-compact" id="btnToggleCustomize" aria-expanded="false">⚙ Customize ▾</button>
               <button class="btn-secondary btn-compact" id="btnTogglePresets" aria-expanded="false">📋 Presets ▾</button>
             </div>
@@ -110,10 +122,10 @@
           <div class="collapsible-drawer hidden" id="customizeDrawer">
             <div class="checkin-grid">
               <div class="control-group">
-                <label class="control-label">Where are you?</label>
+                <label class="control-label">Where are you? (Gear filter)</label>
                 <div class="segmented" id="spaceSelector">
-                  <button class="seg-btn" data-space="upstairs">🪴 Office</button>
-                  <button class="seg-btn active" data-space="downstairs">🏛️ Home Gym</button>
+                  <button class="seg-btn active" data-space="upstairs">🪴 Zero-Gear</button>
+                  <button class="seg-btn" data-space="downstairs">🏛️ Home Gym</button>
                   <button class="seg-btn" data-space="travel">✈️ Travel</button>
                 </div>
                 <p class="control-hint" id="spaceHint"></p>
@@ -495,12 +507,48 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: BASICS / HOW IT WORKS ==================== -->
+  <div class="modal-backdrop hidden" id="basicsModal" role="dialog" aria-modal="true" aria-labelledby="basicsModalTitle">
+    <div class="modal-sheet picker-sheet basics-sheet">
+      <div class="modal-header">
+        <div>
+          <h3 id="basicsModalTitle">How Tensegrity Quest Works</h3>
+          <p class="muted-text">Plain-English guide to joint-smart micro-workouts — zero burnout, zero equipment required.</p>
+        </div>
+        <button class="icon-btn" id="btnBasicsClose" aria-label="Close">✕</button>
+      </div>
+      <div class="basics-body">
+        <div class="basics-item">
+          <h4>🌿 What is “Tensegrity”?</h4>
+          <p>Think of your body like a suspension tent: balanced tension across your muscles and fascia holds your joints cleanly in place so you don’t hang on stretchy ligaments.</p>
+        </div>
+        <div class="basics-item">
+          <h4>🛡️ Soft, Unlocked Joints + Joint Guard</h4>
+          <p>Keep knees and elbows about <strong>5% soft</strong> instead of snapping them locked. If any joint feels tender or unstable today, tap <strong>🛡️ Joint Guard</strong> to auto-filter gentler moves.</p>
+        </div>
+        <div class="basics-item">
+          <h4>🌬️ 360° Breath (IAP)</h4>
+          <p>IAP stands for <em>Intra-Abdominal Pressure</em>—simply breathe smoothly into the front, sides, and back of your ribcage, then exhale gently upward from your pelvic floor as you move.</p>
+        </div>
+        <div class="basics-item">
+          <h4>🧠 Weekly Goal &amp; “Smart Stops”</h4>
+          <p>Aim for <strong>2 short sessions</strong> (even a 3-minute snack!) across any rolling 7 days. If your form feels shaky, tap <strong>Bank Early &amp; Win</strong> inside the pacer—you still earn full credit for listening to your body.</p>
+        </div>
+        <div class="basics-item">
+          <h4>🪴 Zero-Gear vs. Home Gym</h4>
+          <p>By default, your deck deals <strong>Zero-Gear</strong> studio &amp; living-room moves (bodyweight, wall, or chair). Have bands, a Bosu, or TRX? Tap <strong>⚙ Customize</strong> to switch to <strong>Home Gym</strong> or <strong>Travel</strong> anytime.</p>
+        </div>
+      </div>
+      <button class="btn-accent btn-full" id="btnBasicsDone" type="button">Got It — Let’s Move Safely!</button>
+    </div>
+  </div>
+
   <!-- Toast feedback -->
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
   <!-- Classic scripts so file:// double-click works with zero build or server! -->
-  <script src="data.js?v=1.2.0"></script>
-  <script src="audio.js?v=1.2.0"></script>
-  <script src="app.js?v=1.2.0"></script>
+  <script src="data.js?v=1.3.0"></script>
+  <script src="audio.js?v=1.3.0"></script>
+  <script src="app.js?v=1.3.0"></script>
 </body>
 </html>
