@@ -7,10 +7,10 @@ window.TQ_DATA = (function () {
   const SPACES = {
     upstairs: {
       id: 'upstairs',
-      label: 'Office (No Gear)',
-      shortLabel: 'Office',
+      label: 'Studio / Living Room (Zero Gear)',
+      shortLabel: 'Zero-Gear',
       icon: '🪴',
-      desc: 'Zero equipment needed — desk, chair, wall & bodyweight movement snacks you can do in regular clothes.',
+      desc: 'Zero equipment needed — bodyweight, wall, chair, or studio-floor movement snacks you can do in regular clothes.',
       equipment: ['none', 'wall', 'chair', 'desk']
     },
     downstairs: {
