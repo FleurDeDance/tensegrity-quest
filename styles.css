@@ -1922,3 +1922,207 @@ button:disabled {
     bottom: 84px;
   }
 }
+
+/* ==================== V1.3.0 BASICS, JOINT GUARD & MOBILE POLISH ==================== */
+body {
+  overflow-x: hidden;
+}
+
+.icon-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong, rgba(0, 0, 0, 0.14));
+  background: var(--surface-2, rgba(0, 0, 0, 0.04));
+  color: var(--ink, inherit);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.icon-pill-btn:hover {
+  border-color: var(--accent, #3d7e68);
+}
+
+.mission-steps-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 9px;
+  font-size: 0.8rem;
+  color: var(--ink-muted, #5c635e);
+}
+
+.mission-steps-inline strong {
+  color: var(--accent, #3d7e68);
+}
+
+.summary-pill-btn {
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.summary-pill-btn:hover {
+  border-color: var(--accent, #3d7e68);
+  transform: translateY(-1px);
+}
+
+.btn-compact.jg-active {
+  border-color: #c2844b;
+  background: rgba(194, 132, 75, 0.16);
+}
+
+@keyframes jgPulse {
+  0% { box-shadow: 0 0 0 0 rgba(91, 138, 114, 0.45); }
+  100% { box-shadow: 0 0 0 10px rgba(91, 138, 114, 0); }
+}
+
+.joint-checkin.jg-highlight {
+  border-radius: 12px;
+  animation: jgPulse 0.7s ease-out;
+}
+
+.basics-sheet {
+  max-width: 640px;
+}
+
+.basics-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+
+.basics-item {
+  background: var(--surface-2, rgba(0, 0, 0, 0.035));
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border-radius: 12px;
+  padding: 11px 13px;
+}
+
+.basics-item h4 {
+  margin: 0 0 4px;
+  font-size: 0.9rem;
+}
+
+.basics-item p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: var(--ink-muted, #5c635e);
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .topbar-status {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .mission-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .mission-cta-col {
+    width: 100%;
+  }
+
+  .btn-hero-start {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+  }
+
+  .mission-sub-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .mission-sub-actions button {
+    flex: 1 1 auto;
+    min-height: 38px;
+    justify-content: center;
+  }
+
+  .mission-goal-strip,
+  .summary-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .summary-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .summary-toggles button {
+    flex: 1 1 auto;
+    min-height: 38px;
+    justify-content: center;
+  }
+
+  .segmented {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 4px;
+  }
+
+  .segmented .seg-btn {
+    flex: 1 1 auto;
+    min-height: 38px;
+    justify-content: center;
+  }
+
+  .deck-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .deck-header-actions button {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .nav-tabs {
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+
+  .modal-sheet {
+    max-height: 92dvh;
+    overflow-y: auto;
+  }
+
+  .pacer-controls {
+    flex-wrap: wrap;
+  }
+
+  .pacer-controls button {
+    flex: 1 1 auto;
+    min-height: 42px;
+  }
+
+  .runner-nav-btns button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
