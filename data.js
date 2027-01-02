@@ -9,16 +9,16 @@ window.TQ_DATA = (function () {
       id: 'upstairs',
       label: 'Studio / Living Room (Zero Gear)',
       shortLabel: 'Zero-Gear',
-      icon: '🪴',
+      icon: 'Z',
       desc: 'Zero equipment needed — bodyweight, wall, chair, or studio-floor movement snacks you can do in regular clothes.',
       equipment: ['none', 'wall', 'chair', 'desk']
     },
     downstairs: {
       id: 'downstairs',
-      label: 'Downstairs Home Gym',
+      label: 'Home Gym / Studio Equipment',
       shortLabel: 'Home Gym',
-      icon: '🏛️',
-      desc: 'Full playground — TRX, Bosu, barre, bench, weights, exercise ball, blocks, rollers, bands & step.',
+      icon: 'G',
+      desc: 'Full studio kit — TRX, Bosu, barre, bench, weights, exercise ball, blocks, rollers, bands & step.',
       equipment: [
         'none', 'wall', 'chair', 'desk', 'mat', 'balance_mat', 'resistance_band', 'mini_band',
         'foam_roller', 'tennis_ball', 'ankle_weights', 'wrist_weights',
@@ -31,7 +31,7 @@ window.TQ_DATA = (function () {
       id: 'travel',
       label: 'Travel / Anywhere',
       shortLabel: 'Travel',
-      icon: '✈️',
+      icon: 'T',
       desc: 'Compact anywhere kit — bodyweight, chair/wall, mat, and optional resistance bands.',
       equipment: ['none', 'wall', 'chair', 'desk', 'mat', 'resistance_band', 'mini_band']
     }
@@ -68,8 +68,8 @@ window.TQ_DATA = (function () {
       id: 'shoulders',
       name: 'Shoulder Armor',
       fullName: 'Scapular & Shoulder Armor',
-      icon: '🛡️',
-      color: '#5B8A72',
+      icon: 'S',
+      color: '#46a88c',
       weeklyTarget: 2,
       desc: 'Serratus, rotator cuff, lats & scapular glide to prevent shoulder slips.'
     },
@@ -77,8 +77,8 @@ window.TQ_DATA = (function () {
       id: 'core',
       name: 'Spiral & Core',
       fullName: 'Spiral Line & Core (IAP)',
-      icon: '🌀',
-      color: '#7B6D9E',
+      icon: 'C',
+      color: '#a78bfa',
       weeklyTarget: 2,
       desc: 'Anti-rotation, fascial spiral line & 360° diaphragmatic piston control.'
     },
@@ -86,8 +86,8 @@ window.TQ_DATA = (function () {
       id: 'lower',
       name: 'Hips & Ankles',
       fullName: 'Hips, Glutes & Ankle Stability',
-      icon: '⚓',
-      color: '#C2844B',
+      icon: 'H',
+      color: '#e2c078',
       weeklyTarget: 2,
       desc: 'Glute medius, posterior chain, knee tracking & single-leg endurance.'
     },
@@ -95,8 +95,8 @@ window.TQ_DATA = (function () {
       id: 'proprioception',
       name: 'Joint Sense',
       fullName: 'Proprioception & Somatic Map',
-      icon: '🧭',
-      color: '#4E8299',
+      icon: 'J',
+      color: '#689cf2',
       weeklyTarget: 2,
       desc: 'Joint-position matching, hyperextension catch, Laban kinesphere & fascial edges.'
     },
@@ -104,20 +104,20 @@ window.TQ_DATA = (function () {
       id: 'recovery',
       name: 'Vagal & Reset',
       fullName: 'Floor Recovery & Vagal Tone',
-      icon: '🌿',
-      color: '#6C8E68',
+      icon: 'V',
+      color: '#7ab88c',
       weeklyTarget: 2,
       desc: 'Low-energy & low-BP friendly floor resets, myofascial release & prolonged-exhale breath.'
     }
   };
 
   const JOINTS = [
-    { id: 'shoulder', label: 'Shoulders', icon: '🦴', note: 'Skips overhead/heavy shoulder load & favors gentle supported cues' },
-    { id: 'wrist', label: 'Wrists', icon: '✋', note: 'Skips flat-palm weight bearing; favors forearms, fists, handles & bands' },
-    { id: 'elbow', label: 'Elbows', icon: '💪', note: 'Skips straight-arm load & heavy curls/presses' },
-    { id: 'knee', label: 'Knees', icon: '🦵', note: 'Skips deep lunges/steps; favors bridges, bands & isometric support' },
-    { id: 'ankle', label: 'Ankles', icon: '🦶', note: 'Skips unstable Bosu/relevé; favors floor & seated stability' },
-    { id: 'low_back', label: 'Low Back', icon: '🪷', note: 'Skips loaded hinges & deep extension; favors supported supine IAP work' }
+    { id: 'shoulder', label: 'Shoulders', icon: 'S', note: 'Skips overhead/heavy shoulder load & favors gentle supported cues' },
+    { id: 'wrist', label: 'Wrists', icon: 'W', note: 'Skips flat-palm weight bearing; favors forearms, fists, handles & bands' },
+    { id: 'elbow', label: 'Elbows', icon: 'E', note: 'Skips straight-arm load & heavy curls/presses' },
+    { id: 'knee', label: 'Knees', icon: 'K', note: 'Skips deep lunges/steps; favors bridges, bands & isometric support' },
+    { id: 'ankle', label: 'Ankles', icon: 'A', note: 'Skips unstable Bosu/relevé; favors floor & seated stability' },
+    { id: 'low_back', label: 'Low Back', icon: 'B', note: 'Skips loaded hinges & deep extension; favors supported supine IAP work' }
   ];
 
   const CHAIN_LABELS = {
@@ -1439,74 +1439,74 @@ window.TQ_DATA = (function () {
     {
       id: 'rule_of_one',
       title: 'Rule of One (3-Min Spark)',
-      subtitle: 'Zero friction — just 1 high-impact stability move. Permission to stop right after!',
+      subtitle: 'Zero friction — just 1 high-impact stability move. Permission to stop right after.',
       duration: '3 min',
       space: 'any',
       energy: 'low',
       tag: 'Friction Breaker',
-      icon: '⚡',
+      icon: '1',
       dynamic: 'rule_of_one'
     },
     {
       id: 'office_3min_snack',
-      title: 'Office 3-Min Seated Desk Snack',
+      title: '3-Min Seated Desk Snack',
       subtitle: '100% zero equipment, zero standing needed — unwind neck, spine & sluggish legs right in your chair.',
       duration: '3 min',
       durationMin: 3,
       setsOverride: 1,
       space: 'upstairs',
       energy: 'low',
-      tag: 'No Gear',
-      icon: '🪑',
+      tag: 'Zero-Gear',
+      icon: '3',
       exerciseIds: ['office_deep_neck_nod', 'office_ribcage_spiral', 'office_heel_toe_pumps']
     },
     {
       id: 'upstairs_desk_reset',
-      title: 'Office 5-Min Zero-Gear Reset',
-      subtitle: 'No equipment, no workout clothes. Re-center shoulders, spiral core, feet & nervous system at your desk.',
+      title: '5-Min Zero-Gear Reset',
+      subtitle: 'No equipment, no workout clothes. Re-center shoulders, spiral core, feet & nervous system anywhere.',
       duration: '5 min',
       durationMin: 8,
       setsOverride: 1,
       space: 'upstairs',
       energy: 'low',
-      tag: 'Office · No Gear',
-      icon: '🪴',
+      tag: 'Zero-Gear',
+      icon: '5',
       exerciseIds: ['office_armrest_w_glide', 'office_hand_knee_press', 'office_short_foot', 'office_panoramic_sigh']
     },
     {
       id: 'menu_a_shoulder',
       title: 'Menu A: Shoulder & Scapular Armor',
-      subtitle: 'Downstairs Doorway Menu — TRX + Incline Push-Up Plus + Bench Y-T-Ws to counter shoulder slips.',
+      subtitle: 'Home Gym Studio Menu — TRX + Incline Push-Up Plus + Bench Y-T-Ws to counter shoulder slips.',
       duration: '10 min',
       durationMin: 12,
       space: 'downstairs',
       energy: 'steady',
-      tag: 'Doorway Menu',
-      icon: '🛡️',
+      tag: 'Home Gym',
+      icon: 'A',
       exerciseIds: ['trx_rows', 'pushup_plus_incline', 'prone_ytw_bench']
     },
     {
       id: 'menu_b_spiral',
       title: 'Menu B: Spiral Line & Core Control',
-      subtitle: 'Downstairs Doorway Menu — Exercise ball, weighted balls & TRX anti-rotation.',
+      subtitle: 'Home Gym Studio Menu — Exercise ball, weighted balls & TRX anti-rotation.',
       duration: '10 min',
       durationMin: 12,
       space: 'downstairs',
       energy: 'steady',
-      tag: 'Doorway Menu',
-      icon: '🌀',
+      tag: 'Home Gym',
+      icon: 'B',
       exerciseIds: ['stir_the_pot', 'dead_bug_wall', 'pallof_press']
     },
     {
       id: 'menu_c_hips',
       title: 'Menu C: Hip, Glute & Ankle Stability',
-      subtitle: 'Downstairs Doorway Menu — Bosu + Ballet Barre + Mini-bands for single-leg endurance.',
+      subtitle: 'Home Gym Studio Menu — Bosu + Ballet Barre + Mini-bands for single-leg endurance.',
       duration: '10 min',
       durationMin: 12,
       space: 'downstairs',
       energy: 'steady',
-      tag: 'Doorway Menu',
-      icon: '⚓',
+      tag: 'Home Gym',
+      icon: 'C',
       exerciseIds: ['glute_bridge_bosu', 'barre_calf_raises', 'side_lying_hip_abduction']
     },
     {
@@ -1518,19 +1518,19 @@ window.TQ_DATA = (function () {
       space: 'downstairs',
       energy: 'low',
       tag: 'Floor-First',
-      icon: '🌿',
+      icon: 'D',
       exerciseIds: ['vagal_prolonged_exhale', 'thoracic_roller_ext', 'yoga_block_iso_squeeze', 'somatic_x_stretch']
     },
     {
       id: 'dance_somatic_warmup',
       title: '10-Min Dance & Teaching Warm-Up',
-      subtitle: 'Your 3-step somatic blueprint: Undercurrents → Laban Icosahedron → Band Roadblock.',
+      subtitle: '3-step somatic blueprint: Undercurrents → Laban Icosahedron → Band Roadblock.',
       duration: '10 min',
       durationMin: 12,
       space: 'travel',
       energy: 'steady',
-      tag: 'Dance Blueprint',
-      icon: '🧭',
+      tag: 'Dance Prep',
+      icon: 'W',
       exerciseIds: ['channeling_undercurrents', 'painting_icosahedron', 'resistance_band_roadblock']
     },
     {
@@ -1541,8 +1541,8 @@ window.TQ_DATA = (function () {
       durationMin: 18,
       space: 'downstairs',
       energy: 'steady',
-      tag: 'CKC Rotation',
-      icon: '🅰️',
+      tag: 'CKC Cycle',
+      icon: 'A',
       exerciseIds: ['joint_position_matching', 'wall_ball_circles', 'box_or_goblet_squat', 'forearm_plank', 'pushup_plus_incline', 'trx_rows']
     },
     {
@@ -1553,8 +1553,8 @@ window.TQ_DATA = (function () {
       durationMin: 18,
       space: 'downstairs',
       energy: 'steady',
-      tag: 'CKC Rotation',
-      icon: '🅱️',
+      tag: 'CKC Cycle',
+      icon: 'B',
       exerciseIds: ['clock_reaches', 'pallof_press', 'step_ups_low', 'side_plank_modified', 'quadruped_weight_shifts', 'glute_bridge_bosu']
     },
     {
@@ -1565,8 +1565,8 @@ window.TQ_DATA = (function () {
       durationMin: 18,
       space: 'downstairs',
       energy: 'playful',
-      tag: 'CKC Rotation',
-      icon: '©️',
+      tag: 'CKC Cycle',
+      icon: 'C',
       exerciseIds: ['hyperextension_catch', 'bird_dog_counter_tension', 'split_squat_static', 'dead_bug_wall', 'wall_slides_forearms', 'banded_external_rotations']
     },
     {
@@ -1578,43 +1578,40 @@ window.TQ_DATA = (function () {
       space: 'travel',
       energy: 'steady',
       tag: 'Travel',
-      icon: '✈️',
+      icon: 'T',
       exerciseIds: ['banded_external_rotations', 'banded_lateral_walks', 'heavy_door_pull', 'hyperextension_catch']
     }
   ];
 
-  /* ------------------------------------------------------------------------
-     COZY RPG RANKS, BADGES & PRE-SET STATION PROMPTS
-     ------------------------------------------------------------------------ */
   const RANKS = [
-    { level: 1, minXp: 0, title: 'Fascial Explorer', icon: '🌱' },
-    { level: 2, minXp: 120, title: 'Joint Listener', icon: '🧭' },
-    { level: 3, minXp: 280, title: 'Soft-Joint Guardian', icon: '🛡️' },
-    { level: 4, minXp: 500, title: 'Spiral Weaver', icon: '🌀' },
-    { level: 5, minXp: 800, title: 'Tensegrity Architect', icon: '🏛️' },
-    { level: 6, minXp: 1150, title: 'Kinesphere Alchemist', icon: '✨' },
-    { level: 7, minXp: 1600, title: 'Master of Biotensegrity', icon: '👑' }
+    { level: 1, minXp: 0, title: 'Fascial Explorer', icon: 'I' },
+    { level: 2, minXp: 120, title: 'Joint Listener', icon: 'II' },
+    { level: 3, minXp: 280, title: 'Soft-Joint Guardian', icon: 'III' },
+    { level: 4, minXp: 500, title: 'Spiral Weaver', icon: 'IV' },
+    { level: 5, minXp: 800, title: 'Tensegrity Architect', icon: 'V' },
+    { level: 6, minXp: 1150, title: 'Kinesphere Alchemist', icon: 'VI' },
+    { level: 7, minXp: 1600, title: 'Master of Biotensegrity', icon: 'VII' }
   ];
 
   const BADGES = [
-    { id: 'rule_of_one_hero', name: 'Rule of One Hero', icon: '⚡', desc: 'Completed a 1-move micro-session to beat friction.' },
-    { id: 'smart_stopper', name: 'Smart Stopper', icon: '🧠', desc: 'Banked a session early when form felt shaky or energy dipped.' },
-    { id: 'floor_keeper', name: 'Floor Keeper', icon: '🏡', desc: 'Hit your Weekly Floor (tracking floors, not ceilings!).' },
-    { id: 'vagal_zen', name: 'Vagal Zen', icon: '🌿', desc: 'Completed a Floor / Vagal Recovery or breath session.' },
-    { id: 'upstairs_ninja', name: 'Office Ninja', icon: '🪴', desc: 'Logged a zero-sweat session in your Office space.' },
-    { id: 'kinesphere_mapper', name: 'Kinesphere Mapper', icon: '🧭', desc: 'Completed a Proprioception or Somatic Dance Mapping session.' },
-    { id: 'card_alchemist', name: 'Deck Alchemist', icon: '🎲', desc: 'Swapped a move mid-deck to match how your body felt today.' },
-    { id: 'spiral_weaver', name: 'Spiral Weaver', icon: '🌀', desc: 'Filled 3+ different Joint Armor buckets in a rolling 7 days.' },
-    { id: 'preset_pro', name: 'Open Invitation', icon: '🚪', desc: 'Left one station pre-set in the gym room for Future You.' }
+    { id: 'rule_of_one_hero', name: 'Rule of One', icon: '01', desc: 'Completed a 1-move micro-session to beat friction.' },
+    { id: 'smart_stopper', name: 'Smart Stopper', icon: '02', desc: 'Banked a session early when form felt shaky or energy dipped.' },
+    { id: 'floor_keeper', name: 'Floor Keeper', icon: '03', desc: 'Met your Weekly Goal (tracking floors, not ceilings).' },
+    { id: 'vagal_zen', name: 'Vagal Calm', icon: '04', desc: 'Completed a Floor / Vagal Recovery or breath session.' },
+    { id: 'upstairs_ninja', name: 'Zero-Gear Flow', icon: '05', desc: 'Logged a zero-equipment studio or desk movement snack.' },
+    { id: 'kinesphere_mapper', name: 'Kinesphere Mapper', icon: '06', desc: 'Completed a Proprioception or Somatic Dance Mapping session.' },
+    { id: 'card_alchemist', name: 'Deck Alchemist', icon: '07', desc: 'Swapped a move mid-deck to match how your body felt today.' },
+    { id: 'spiral_weaver', name: 'Spiral Weaver', icon: '08', desc: 'Filled 3+ different Joint Armor buckets in a rolling 7 days.' },
+    { id: 'preset_pro', name: 'Ready Station', icon: '09', desc: 'Set a gentle next-time station reminder for Future You.' }
   ];
 
   const PRESET_STATIONS = [
-    'Adjust TRX straps to row length',
-    'Leave a mini-band sitting on top of the Bosu',
-    'Put light dumbbells (5–8 lb) right on the bench',
-    'Unroll the yoga mat next to the ballet barre',
-    'Leave the foam roller + yoga block in plain sight',
-    'Set resistance band over the ballet barre or chair back',
+    'Set TRX straps to row height',
+    'Leave a mini-band in plain sight on your mat or Bosu',
+    'Set light dumbbells (5–8 lb) beside your practice space',
+    'Unroll your yoga mat near the wall or barre',
+    'Keep a foam roller and yoga block within easy reach',
+    'Drape a resistance band over a chair back or barre',
     'Clear a small space beside your desk chair for a 3-min seated snack'
   ];
 

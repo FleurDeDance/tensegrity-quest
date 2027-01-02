@@ -1,554 +1,682 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="studio">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0c10" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Tensegrity Quest" />
-  <title>Tensegrity Quest — Hypermobility Micro-Workout Deck</title>
-  <link rel="stylesheet" href="styles.css?v=1.3.0" />
+  <title>Tensegrity Quest — Fleur de Dance</title>
+  <meta name="description" content="Hypermobility-friendly micro-workout deck with Zero-Gear snacks, Joint Guard safety filtering, Smart Stops, and a wall-clock 360° breath & slow-tempo pacer by Fleur de Dance." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=2.1.0" />
 </head>
-<body>
-  <div class="app-shell">
-    <!-- ==================== TOP STUDIO-RPG HEADER ==================== -->
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-emblem" aria-hidden="true">✦</div>
-        <div>
-          <h1 class="brand-title">Tensegrity Quest</h1>
-          <p class="brand-sub" id="headerRankText">Lv. 1 Fascial Explorer</p>
+<body data-theme="dark">
+  <div class="app-page" id="appShell">
+
+    <!-- QUIET AMBIENT SOMATIC BACKDROP (Zero Flash, Calm Studio Glow) -->
+    <div class="atelier-bg" aria-hidden="true">
+      <div class="atelier-glow"></div>
+      <div class="atelier-vignette"></div>
+    </div>
+
+    <!-- ================================================================
+         WELCOME CHECK-IN GATE (3 FOCUS ELEMENTS FOR 5-SECOND START)
+         ================================================================ -->
+    <section class="welcome-gate" id="welcomeGate" aria-label="Welcome to Tensegrity Quest">
+      <div class="welcome-card">
+        <!-- Focus 1: Brand Emblem & Compassionate Promise -->
+        <div class="welcome-brand">
+          <div class="welcome-crest" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+              <circle cx="24" cy="24" r="20" stroke="currentColor" stroke-width="1.3" opacity="0.5"/>
+              <path d="M24 4v40M8.5 14l31 20M39.5 14l-31 20" stroke="currentColor" stroke-width="1.2" opacity="0.65"/>
+              <circle cx="24" cy="24" r="5" fill="currentColor" opacity="0.9"/>
+            </svg>
+          </div>
+          <span class="welcome-studio">FLEUR DE DANCE &middot; SOMATIC ATELIER</span>
+          <h1 class="welcome-title">Tensegrity Quest</h1>
+          <p class="welcome-sub">Joint-smart micro-workouts without burnout. Soft joints, 360&deg; breath, and full credit for stopping early.</p>
+        </div>
+
+        <!-- Focus 2: How's Your Energy Right Now? -->
+        <div class="welcome-role-wrap">
+          <span class="welcome-role-label">How is your energy today? (Zero-Gear default)</span>
+          <div class="welcome-energy-seg" id="welcomeEnergyGroup" role="group" aria-label="Energy level">
+            <button type="button" class="energy-seg-btn" data-wenergy="low">
+              <strong>Low / Floor</strong>
+              <span>Seated or supine</span>
+            </button>
+            <button type="button" class="energy-seg-btn active" data-wenergy="steady">
+              <strong>Steady</strong>
+              <span>Calm stability</span>
+            </button>
+            <button type="button" class="energy-seg-btn" data-wenergy="playful">
+              <strong>Playful</strong>
+              <span>Full library</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Focus 3: Clear Start Paths -->
+        <div class="welcome-actions">
+          <button type="button" class="cta-gold welcome-primary" id="welcomeStartDeckBtn">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <polygon points="5.5,3.5 16.5,10 5.5,16.5"/>
+            </svg>
+            <span>Begin 8-Min Guided Deck</span>
+          </button>
+          <div class="welcome-secondary-row">
+            <button type="button" class="pill-ghost" id="welcomeRuleOfOneBtn">3-Min Rule of One</button>
+            <button type="button" class="pill-ghost" id="welcomeQuickMenusBtn">Browse Quick Menus</button>
+          </div>
         </div>
       </div>
+    </section>
 
-      <div class="topbar-status">
-        <div class="floor-pill" id="headerFloorPill" title="Weekly minimum goal — floors, not ceilings!">
-          <span class="floor-dot"></span>
-          <span id="headerFloorText">Goal: 0 / 2</span>
-        </div>
-        <div class="xp-pill" id="headerXpPill" title="Tensegrity XP">
-          <span id="headerXpText">0 XP</span>
-        </div>
-        <button class="icon-pill-btn" id="btnOpenBasics" title="New to Tensegrity Quest? Plain-English Basics" aria-label="How Tensegrity Quest works">
-          ? Basics
-        </button>
-        <button class="icon-btn" id="btnSoundToggle" title="Toggle gentle studio audio" aria-label="Toggle sound">
-          🔊
-        </button>
-        <button class="icon-btn" id="btnThemeToggle" title="Switch Studio Light / Cozy Hearth Dark" aria-label="Toggle theme">
-          🌙
-        </button>
-      </div>
-    </header>
+    <!-- ================================================================
+         ACTIVE STUDIO SHELL (STRICTLY 3 FOCUS ZONES, ZERO-SCROLL 100DVH)
+         ================================================================ -->
+    <div class="studio-shell" id="studioShell">
 
-    <!-- ==================== DESKTOP / TABLET NAVIGATION ==================== -->
-    <nav class="nav-tabs" role="tablist" aria-label="Main sections">
-      <button class="nav-tab active" data-tab="quest" role="tab" aria-selected="true">
-        <span class="nav-icon">🃏</span>
-        <span>Quest Deck</span>
-      </button>
-      <button class="nav-tab" data-tab="armor" role="tab" aria-selected="false">
-        <span class="nav-icon">🛡️</span>
-        <span>Joint Armor</span>
-      </button>
-      <button class="nav-tab" data-tab="codex" role="tab" aria-selected="false">
-        <span class="nav-icon">📖</span>
-        <span>Move Codex</span>
-      </button>
-    </nav>
+      <!-- FOCUS 1: WHISPER TOP RAIL -->
+      <header class="top-rail">
+        <div class="rail-left">
+          <button type="button" class="brand-lockup" id="brandHomeBtn" title="Return to Body Check-In">
+            <span class="brand-emblem" aria-hidden="true">
+              <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+                <circle cx="14" cy="14" r="11.5" stroke="currentColor" stroke-width="1.3" opacity="0.6"/>
+                <path d="M14 2.5v23M4.5 8.5l19 11M23.5 8.5l-19 11" stroke="currentColor" stroke-width="1.1" opacity="0.7"/>
+                <circle cx="14" cy="14" r="2.8" fill="currentColor"/>
+              </svg>
+            </span>
+            <span class="brand-name">Fleur de Dance</span>
+          </button>
 
-    <!-- ==================== MAIN CONTENT VIEWS ==================== -->
-    <main class="main-content">
-
-      <!-- ==================== VIEW 1: QUEST DECK ==================== -->
-      <section class="view active" id="view-quest" aria-label="Quest Deck">
-        <!-- Pre-Set Station Gentle Banner (shown if user set one last time) -->
-        <div class="preset-banner hidden" id="presetBanner">
-          <div class="preset-banner-text">
-            <span class="preset-icon">🚪</span>
-            <div>
-              <strong>Open Invitation Waiting:</strong>
-              <span id="presetBannerLabel"></span>
-            </div>
-          </div>
-          <button class="btn-ghost-sm" id="btnClearPreset">Done ✓</button>
+          <button type="button" class="rail-pill session-trigger-pill" id="sessionPopoverBtn" aria-haspopup="true" aria-expanded="false" title="Choose Gear Room, Energy, Time Window, or Quick Menus">
+            <span class="mode-dot"></span>
+            <span id="sessionTriggerLabel">Zero-Gear &middot; Steady &middot; 8m</span>
+            <svg class="chevron-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </div>
 
-        <!-- CLEAR MISSION + NEXT STEP HERO -->
-        <div class="panel mission-panel">
-          <div class="mission-top">
-            <div class="mission-copy">
-              <div class="hero-eyebrow">Goal · Joint Stability Without Burnout</div>
-              <h2 class="mission-title" id="missionHeading">Ready for a Quick Joint-Stability Session</h2>
-              <p class="mission-sub" id="missionSub">
-                Designed with <strong>hypermobile movers</strong> in mind — and great joint stability for every body. Move slowly with soft, unlocked joints and aim for <strong>2 short sessions a week</strong>; stopping early before fatigue always counts.
-              </p>
-              <div class="mission-steps-inline" aria-label="How to start">
-                <span><strong>1.</strong> Tap Joint Guard for tender joints</span>
-                <span aria-hidden="true">·</span>
-                <span><strong>2.</strong> Swap any card in 1 tap</span>
-                <span aria-hidden="true">·</span>
-                <span><strong>3.</strong> Press Start Guided Session</span>
-              </div>
-            </div>
-            <div class="mission-cta-col">
-              <button class="btn-accent btn-hero-start" id="btnStartSession">▶ Start Guided Session</button>
-              <div class="mission-sub-actions">
-                <button class="btn-ghost-sm" id="btnRollDeck">🎲 Deal New</button>
-                <button class="btn-ghost-sm" id="btnQuickComplete" title="Log this deck complete without running the pacer">✓ Quick Log</button>
-                <button class="btn-ghost-sm" id="btnHeroBasics" title="Plain-English guide to Soft Joints, 360° Breath, and Smart Stops">📘 How It Works</button>
-              </div>
-            </div>
-          </div>
+        <div class="rail-right">
+          <!-- Joint Guard Popover Trigger -->
+          <button type="button" class="rail-pill guard-trigger-pill" id="jointGuardPopoverBtn" aria-haspopup="true" aria-expanded="false" title="Protect any tender or unstable joints today">
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M10 2.5L4 5v4.8c0 4 2.6 6.8 6 7.7 3.4-.9 6-3.7 6-7.7V5l-6-2.5z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+            <span id="jointGuardBtnText">Joint Guard</span>
+          </button>
 
-          <div class="mission-goal-strip">
-            <div class="mission-goal-progress">
-              <span id="missionGoalLabel">Weekly Goal: 0 of 2 sessions</span>
-              <div class="mini-goal-bar"><div class="mini-goal-fill" id="missionGoalFill"></div></div>
-            </div>
-            <div class="mission-next-pill" id="missionNextFocus">Next focus: 🛡️ Shoulder Armor</div>
-          </div>
+          <!-- Weekly Floor Goal Pill -->
+          <button type="button" class="rail-pill goal-trigger-pill" id="goalPillBtn" title="View Rolling 7-Day Joint Armor &amp; Progress">
+            <span class="goal-dot" id="goalDot"></span>
+            <span id="headerFloorText">Goal 0/2</span>
+          </button>
 
-          <!-- Compact Settings Summary Bar (expands drawers only when needed) -->
-          <div class="summary-bar">
-            <div class="summary-pills" id="settingsSummaryPills"></div>
-            <div class="summary-toggles">
-              <button class="btn-secondary btn-compact" id="btnQuickJointGuard" title="Protect tender or unstable joints right now">🛡️ Joint Guard</button>
-              <button class="btn-secondary btn-compact" id="btnToggleCustomize" aria-expanded="false">⚙ Customize ▾</button>
-              <button class="btn-secondary btn-compact" id="btnTogglePresets" aria-expanded="false">📋 Presets ▾</button>
-            </div>
-          </div>
-
-          <!-- Collapsible Customize Drawer -->
-          <div class="collapsible-drawer hidden" id="customizeDrawer">
-            <div class="checkin-grid">
-              <div class="control-group">
-                <label class="control-label">Where are you? (Gear filter)</label>
-                <div class="segmented" id="spaceSelector">
-                  <button class="seg-btn active" data-space="upstairs">🪴 Zero-Gear</button>
-                  <button class="seg-btn" data-space="downstairs">🏛️ Home Gym</button>
-                  <button class="seg-btn" data-space="travel">✈️ Travel</button>
-                </div>
-                <p class="control-hint" id="spaceHint"></p>
-              </div>
-
-              <div class="control-group">
-                <label class="control-label">Energy today?</label>
-                <div class="segmented" id="energySelector">
-                  <button class="seg-btn" data-energy="low">🌿 Low / Floor</button>
-                  <button class="seg-btn active" data-energy="steady">⚖️ Steady</button>
-                  <button class="seg-btn" data-energy="playful">✨ Playful</button>
-                </div>
-                <p class="control-hint" id="energyHint"></p>
-              </div>
-
-              <div class="control-group">
-                <label class="control-label">Time window</label>
-                <div class="segmented" id="durationSelector">
-                  <button class="seg-btn" data-duration="3">3m · 1x</button>
-                  <button class="seg-btn active" data-duration="8">8m</button>
-                  <button class="seg-btn" data-duration="12">12m</button>
-                  <button class="seg-btn" data-duration="18">18m</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="joint-checkin">
-              <div class="joint-checkin-header">
-                <span class="control-label">Joint Guard <span class="muted-inline">(tap any tender or unstable joint today to auto-protect)</span></span>
-                <button class="btn-link hidden" id="btnClearJoints">Clear all</button>
-              </div>
-              <div class="joint-chips" id="jointChips"></div>
-            </div>
-
-            <div class="deck-roll-bar">
-              <div class="bucket-filter-wrap">
-                <label for="focusBucketSelect" class="sr-only">Focus area</label>
-                <select id="focusBucketSelect" class="studio-select">
-                  <option value="balanced">🎯 Smart Balanced Roll (fills lowest Armor rings)</option>
-                  <option value="shoulders">🛡️ Focus: Shoulder &amp; Scapular Armor</option>
-                  <option value="core">🌀 Focus: Spiral Line &amp; Core (IAP)</option>
-                  <option value="lower">⚓ Focus: Hips, Glutes &amp; Ankles</option>
-                  <option value="proprioception">🧭 Focus: Proprioception &amp; Somatic Map</option>
-                  <option value="recovery">🌿 Focus: Vagal &amp; Floor Recovery</option>
-                </select>
-              </div>
-              <button class="btn-primary" id="btnRollDeckDrawer"><span>🎲</span> Apply &amp; Deal</button>
-            </div>
-          </div>
-
-          <!-- Collapsible 1-Tap Presets Drawer -->
-          <div class="collapsible-drawer hidden" id="presetsDrawer">
-            <div class="drawer-header-note">Tap any ready-made menu to load it immediately:</div>
-            <div class="menu-strip" id="quickMenusStrip"></div>
-          </div>
+          <!-- Studio Drawer Trigger -->
+          <button type="button" class="rail-pill studio-trigger-pill" id="drawerOpenBtn" title="Joint Armor, Move Codex &amp; Hypermobility Guide">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+              <path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <circle cx="7" cy="5.5" r="1.6" fill="var(--bg-obsidian)" stroke="currentColor" stroke-width="1.4"/>
+              <circle cx="13" cy="10" r="1.6" fill="var(--bg-obsidian)" stroke="currentColor" stroke-width="1.4"/>
+              <circle cx="8.5" cy="14.5" r="1.6" fill="var(--bg-obsidian)" stroke="currentColor" stroke-width="1.4"/>
+            </svg>
+            <span class="studio-btn-text">Studio</span>
+          </button>
         </div>
+      </header>
 
-        <!-- Active Drawn Deck (Right above the fold!) -->
-        <div class="section-block">
-          <div class="deck-header">
-            <div>
-              <h2 class="section-title" id="deckTitle">Your Drawn Quest Deck</h2>
-              <p class="section-meta" id="deckSubtitle">Review your cards below, swap any move in one tap, or press Start above.</p>
+      <!-- FOCUS 2: CENTERED DRAWN QUEST DECK STAGE -->
+      <main class="stage-center" aria-live="polite">
+        <section class="quest-stage-card" id="questStageCard">
+
+          <!-- Optional Next-Time Station Reminder Strip -->
+          <div class="preset-strip" id="presetBanner" hidden>
+            <span class="preset-strip-text"><strong>Ready Station:</strong> <span id="presetBannerLabel"></span></span>
+            <button type="button" class="micro-btn" id="btnClearPreset">Clear</button>
+          </div>
+
+          <!-- Quiet Deck Header Row -->
+          <div class="deck-stage-head">
+            <div class="deck-head-left">
+              <div class="deck-kicker-row">
+                <span class="deck-kicker" id="deckKicker">TENSEGRITY QUEST DECK</span>
+                <span class="deck-meta-pill" id="deckEstimatePill">~8 min &middot; 3 cards</span>
+                <span class="guard-active-pill" id="guardActivePill" hidden>Protecting 0 joints</span>
+              </div>
+              <h1 class="deck-title" id="deckTitle">Smart Balanced Deck &middot; Zero-Gear</h1>
+              <p class="deck-subtitle" id="deckSubtitle">Soft, unlocked joints &middot; 360&deg; breath &middot; Stop early anytime for full credit.</p>
             </div>
-            <div class="deck-header-actions">
-              <button class="btn-secondary" id="btnAddCard">＋ Add Card</button>
+            <div class="deck-head-right">
+              <span class="next-focus-tag" id="missionNextFocus">Next focus: Shoulder Armor</span>
             </div>
           </div>
 
+          <!-- Drawn Movement Cards Grid (1 to 5 Cards Cleanly Framed!) -->
           <div class="cards-grid" id="activeDeckGrid"></div>
-        </div>
-      </section>
 
-      <!-- ==================== VIEW 2: JOINT ARMOR (PROGRESSION) ==================== -->
-      <section class="view" id="view-armor" aria-label="Joint Armor and Progress">
-        <div class="armor-top-grid">
-          <!-- Character Sheet -->
-          <div class="panel hero-sheet">
-            <div class="hero-row">
-              <div class="hero-avatar" id="heroRankIcon">🌱</div>
-              <div class="hero-info">
-                <div class="hero-eyebrow">Tensegrity Archetype</div>
-                <h2 class="hero-title" id="heroRankTitle">Fascial Explorer</h2>
-                <div class="xp-bar-wrap">
-                  <div class="xp-bar-track">
-                    <div class="xp-bar-fill" id="heroXpFill"></div>
-                  </div>
-                  <div class="xp-bar-meta">
-                    <span id="heroXpCurrent">0 XP</span>
-                    <span id="heroXpNext">120 XP to next rank</span>
-                  </div>
+        </section>
+      </main>
+
+      <!-- FOCUS 3: SCULPTED 3-TRIGGER ACTION DOCK -->
+      <footer class="action-dock">
+        <!-- Trigger 1: Deal New + Add Card -->
+        <div class="dock-cluster dock-left">
+          <button type="button" class="dock-secondary-btn" id="btnRollDeck" title="Deal a fresh movement deck (Key: R)">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+              <path d="M4.5 10a5.5 5.5 0 1 0 1.6-3.9L4.5 7.5M4.5 4v3.5H8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Deal New</span>
+          </button>
+          <button type="button" class="dock-icon-btn" id="btnAddCard" title="Add a specific card to this deck" aria-label="Add card">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+              <path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Trigger 2: Hero Start Guided Session CTA -->
+        <button type="button" class="cta-gold dock-start-btn" id="btnStartSession" title="Start Guided Tempo &amp; Breath Pacer (Key: Space)">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <polygon points="5.5,3.5 16.5,10 5.5,16.5"/>
+          </svg>
+          <span>Start Guided Session</span>
+          <kbd class="spin-keycap" aria-hidden="true">SPACE</kbd>
+        </button>
+
+        <!-- Trigger 3: Quick Log, Chimes, Undo & PNG Card -->
+        <div class="dock-cluster dock-right">
+          <button type="button" class="dock-pill-toggle" id="btnQuickComplete" title="Log this deck complete without running the pacer">Quick Log</button>
+          <button type="button" class="dock-pill-toggle active" id="btnSoundToggle" title="Toggle gentle studio chimes">Chimes</button>
+          <button type="button" class="dock-icon-btn" id="undoBtn" disabled title="Undo Last Deal or Swap (Key: Z)" aria-label="Undo">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+              <path d="M5.5 7.5H12a4 4 0 1 1 0 8H8.5M5.5 7.5L8.5 4.5M5.5 7.5L8.5 10.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button type="button" class="dock-icon-btn" id="exportCardQuickBtn" title="Export Quest Card (PNG)" aria-label="Export Quest Card PNG">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+              <path d="M10 3.5v9M6.5 9.5L10 13l3.5-3.5M4 15.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </footer>
+
+    </div>
+
+    <!-- ================================================================
+         POPOVER 1: SESSION CUSTOMIZER & 12 CURATED QUICK MENUS
+         ================================================================ -->
+    <div class="popover-backdrop" id="popoverBackdrop" hidden></div>
+
+    <div class="floating-popover session-popover" id="sessionPopover" role="dialog" aria-label="Session Setup and Quick Menus" hidden>
+      <div class="pop-section">
+        <span class="pop-heading">Space &amp; Gear Filter</span>
+        <div class="pop-pill-row" id="spaceSelector">
+          <button type="button" class="pop-pill active" data-space="upstairs">Zero-Gear</button>
+          <button type="button" class="pop-pill" data-space="downstairs">Home Gym</button>
+          <button type="button" class="pop-pill" data-space="travel">Travel</button>
+        </div>
+        <p class="pop-hint" id="spaceHint"></p>
+      </div>
+
+      <div class="pop-section">
+        <span class="pop-heading">Energy Today</span>
+        <div class="pop-pill-row" id="energySelector">
+          <button type="button" class="pop-pill" data-energy="low">Low / Floor</button>
+          <button type="button" class="pop-pill active" data-energy="steady">Steady</button>
+          <button type="button" class="pop-pill" data-energy="playful">Playful</button>
+        </div>
+      </div>
+
+      <div class="pop-section">
+        <span class="pop-heading">Time Window</span>
+        <div class="pop-pill-row" id="durationSelector">
+          <button type="button" class="pop-pill" data-duration="3">3m &middot; 1 Move</button>
+          <button type="button" class="pop-pill active" data-duration="8">8m</button>
+          <button type="button" class="pop-pill" data-duration="12">12m</button>
+          <button type="button" class="pop-pill" data-duration="18">18m</button>
+        </div>
+      </div>
+
+      <div class="pop-section">
+        <label for="focusBucketSelect" class="pop-heading">Focus Area</label>
+        <select id="focusBucketSelect" class="atelier-select">
+          <option value="balanced">Smart Balanced (fills lowest Armor rings)</option>
+          <option value="shoulders">Shoulder &amp; Scapular Armor</option>
+          <option value="core">Spiral Line &amp; Core (IAP)</option>
+          <option value="lower">Hips, Glutes &amp; Ankles</option>
+          <option value="proprioception">Proprioception &amp; Joint Sense</option>
+          <option value="recovery">Vagal &amp; Floor Recovery</option>
+        </select>
+      </div>
+
+      <div class="pop-section">
+        <span class="pop-heading">Ready-Made Quick Menus</span>
+        <div class="quick-menus-list" id="quickMenusStrip"></div>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         POPOVER 2: JOINT GUARD (1-TAP AUTO-PROTECTION FOR 6 JOINTS)
+         ================================================================ -->
+    <div class="floating-popover guard-popover" id="jointGuardPopover" role="dialog" aria-label="Joint Guard Protection" hidden>
+      <div class="pop-section">
+        <div class="drawer-sec-top">
+          <span class="pop-heading">Joint Guard Safety Filter</span>
+          <button type="button" class="micro-btn" id="btnClearJoints" hidden>Clear All</button>
+        </div>
+        <p class="pop-hint">Tap any tender or unstable joint today to automatically swap out loaded moves.</p>
+        <div class="joint-chips-grid" id="jointChips"></div>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         SANCTUARY MODAL: GUIDED TEMPO & 360° BREATH PACER (WALL-CLOCK)
+         ================================================================ -->
+    <div class="modal-backdrop" id="runnerModal" role="dialog" aria-modal="true" aria-labelledby="runnerMoveName" hidden>
+      <div class="atelier-modal runner-sheet">
+        <div class="runner-topbar">
+          <div class="runner-progress-dots" id="runnerDots"></div>
+          <div class="runner-top-actions">
+            <button type="button" class="micro-btn" id="btnRunnerSwap">Swap Move</button>
+            <button type="button" class="icon-close-btn" id="btnRunnerClose" aria-label="Exit session">
+              <svg viewBox="0 0 18 18" width="16" height="16" fill="none"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="runner-body">
+          <div class="runner-meta-row" id="runnerMetaBadges"></div>
+          <div class="runner-joint-warning" id="runnerJointWarning" role="alert" hidden></div>
+          <h2 class="runner-title" id="runnerMoveName">Exercise Name</h2>
+          <div class="runner-set-pill" id="runnerSetPill">Card 1/3 &middot; Set 1 of 2</div>
+
+          <!-- Centerpiece Toggle: Pacer Ring vs Live Somatic Diagram -->
+          <div class="runner-view-toggle" id="runnerViewToggle" role="group" aria-label="Session visual mode">
+            <button type="button" class="pop-pill active" data-rview="pacer">Pacer Ring</button>
+            <button type="button" class="pop-pill" data-rview="demo">Somatic Diagram</button>
+          </div>
+
+          <!-- Serene Wall-Clock Breathing / Eccentric Tempo Ring (Zero Harsh Flash) -->
+          <div class="pacer-stage">
+            <div class="pacer-ring" id="pacerOrb">
+              <span class="pacer-phase-label" id="pacerPhaseLabel">Ready</span>
+              <span class="pacer-count" id="pacerCount">&mdash;</span>
+              <span class="pacer-sub" id="pacerSub">Tap Start Pacer</span>
+            </div>
+
+            <div class="runner-demo-wrap" id="runnerDemoWrap" hidden>
+              <div class="somatic-stage compact" id="runnerDiagramCanvas"></div>
+              <div class="runner-compact-status" id="runnerCompactStatus">Ready &middot; Tap Start Pacer</div>
+            </div>
+
+            <div class="pacer-controls">
+              <button type="button" class="cta-gold compact" id="btnPacerPlay">Start Pacer</button>
+              <button type="button" class="micro-btn" id="btnPacerReset">Reset</button>
+              <button type="button" class="micro-btn" id="btnPacerSound">Chimes On</button>
+            </div>
+          </div>
+
+          <div class="runner-cues-grid">
+            <div class="cue-panel">
+              <span class="cue-label">SOFT-JOINT FORM CUE</span>
+              <p id="runnerFormCue"></p>
+            </div>
+            <div class="cue-panel breath-panel">
+              <span class="cue-label">360&deg; BREATH &amp; IAP</span>
+              <p id="runnerBreathCue"></p>
+            </div>
+          </div>
+          <p class="runner-tip" id="runnerTensegrityTip"></p>
+        </div>
+
+        <div class="runner-footer">
+          <button type="button" class="smart-stop-btn" id="btnBankEarly" title="Stop before fatigue or joint shaking — full credit awarded">
+            Form Felt Shaky &mdash; Bank Early &amp; Win
+          </button>
+          <div class="runner-nav-btns">
+            <button type="button" class="micro-btn" id="btnRunnerPrev">Back</button>
+            <button type="button" class="cta-gold compact" id="btnRunnerNext">Complete Set</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         MODAL: GOLD-LINE SOMATIC POSTURE DEMO (+ OPTIONAL VIDEO CLIP)
+         ================================================================ -->
+    <div class="modal-backdrop" id="demoModal" role="dialog" aria-modal="true" aria-labelledby="demoMoveTitle" hidden>
+      <div class="atelier-modal demo-sheet">
+        <div class="modal-head">
+          <div>
+            <span class="modal-kicker" id="demoKicker">SOMATIC POSTURE GUIDE</span>
+            <h2 class="modal-title" id="demoMoveTitle">Movement Demo</h2>
+          </div>
+          <button type="button" class="icon-close-btn" id="btnDemoClose" aria-label="Close demo">
+            <svg viewBox="0 0 18 18" width="16" height="16" fill="none"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="demo-body">
+          <div class="demo-controls-row">
+            <div class="demo-phase-btns" id="demoPhaseBtns">
+              <button type="button" class="cta-gold compact" id="btnDemoPlayToggle">Pause</button>
+              <button type="button" class="micro-btn" data-demo-pose="0">1. Start</button>
+              <button type="button" class="micro-btn" data-demo-pose="1">2. Target</button>
+            </div>
+            <div class="demo-mode-tabs" id="demoModeTabs" hidden>
+              <button type="button" class="micro-btn active" data-dmode="diagram">Diagram</button>
+              <button type="button" class="micro-btn" data-dmode="video">Video Clip</button>
+            </div>
+          </div>
+
+          <div class="somatic-stage" id="demoDiagramCanvas"></div>
+          <div class="demo-video-frame" id="demoVideoWrap" hidden></div>
+
+          <div class="demo-legend">
+            <span>Dashed silhouette = start posture</span>
+            <span>Green ring = soft-joint focus &middot; Violet = 360&deg; breath</span>
+          </div>
+
+          <div class="runner-cues-grid">
+            <div class="cue-panel">
+              <span class="cue-label">SOFT-JOINT FORM CUE</span>
+              <p id="demoFormCue"></p>
+            </div>
+            <div class="cue-panel breath-panel">
+              <span class="cue-label">360&deg; BREATH &amp; IAP</span>
+              <p id="demoBreathCue"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         MODAL: SWAP / ADD MOVE PICKER
+         ================================================================ -->
+    <div class="modal-backdrop" id="pickerModal" role="dialog" aria-modal="true" aria-labelledby="pickerTitle" hidden>
+      <div class="atelier-modal picker-sheet">
+        <div class="modal-head">
+          <div>
+            <span class="modal-kicker">MOVE LIBRARY</span>
+            <h2 class="modal-title" id="pickerTitle">Choose Replacement Move</h2>
+          </div>
+          <button type="button" class="icon-close-btn" id="btnPickerClose" aria-label="Close">
+            <svg viewBox="0 0 18 18" width="16" height="16" fill="none"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="picker-search-bar">
+          <input type="search" id="pickerSearch" class="atelier-input" placeholder="Filter by name, equipment, or armor bucket..." />
+          <label class="inline-check">
+            <input type="checkbox" id="pickerShowAll" />
+            <span>All spaces</span>
+          </label>
+        </div>
+        <div class="picker-list" id="pickerList"></div>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         MODAL: QUEST COMPLETE CELEBRATION (CALM & REWARDING)
+         ================================================================ -->
+    <div class="modal-backdrop" id="completeModal" role="dialog" aria-modal="true" aria-labelledby="completeHeading" hidden>
+      <div class="atelier-modal complete-sheet">
+        <div class="complete-crest" id="completeEmblem">I</div>
+        <h2 class="complete-heading" id="completeHeading">Quest Banked</h2>
+        <p class="complete-sub" id="completeSubtitle">Joint armor reinforced without draining your battery.</p>
+
+        <div class="complete-rewards" id="completeRewards"></div>
+        <div class="complete-badges" id="completeNewBadges" hidden></div>
+        <div class="complete-next-step" id="completeNextStep"></div>
+
+        <div class="complete-preset-box">
+          <label class="pop-heading" for="completePresetSelect">Leave a ready-station reminder for next time? (+10 XP)</label>
+          <select id="completePresetSelect" class="atelier-select"></select>
+        </div>
+
+        <button type="button" class="cta-gold welcome-primary" id="btnCloseComplete">Return to Studio Deck</button>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         MODAL: ADD CUSTOM MOVE
+         ================================================================ -->
+    <div class="modal-backdrop" id="customMoveModal" role="dialog" aria-modal="true" aria-labelledby="customMoveTitle" hidden>
+      <div class="atelier-modal picker-sheet">
+        <div class="modal-head">
+          <div>
+            <span class="modal-kicker">CUSTOM CARD</span>
+            <h2 class="modal-title" id="customMoveTitle">Add Custom Movement Card</h2>
+          </div>
+          <button type="button" class="icon-close-btn" id="btnCustomClose" aria-label="Close">
+            <svg viewBox="0 0 18 18" width="16" height="16" fill="none"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <form id="customMoveForm" class="custom-form">
+          <label class="form-field">
+            <span>Move Name *</span>
+            <input type="text" id="cmName" class="atelier-input" required placeholder="e.g., Scapular Wall Angels" />
+          </label>
+          <div class="form-row-2">
+            <label class="form-field">
+              <span>Armor Bucket</span>
+              <select id="cmBucket" class="atelier-select">
+                <option value="shoulders">Shoulder Armor</option>
+                <option value="core">Spiral &amp; Core</option>
+                <option value="lower">Hips &amp; Ankles</option>
+                <option value="proprioception">Joint Sense</option>
+                <option value="recovery">Vagal &amp; Reset</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Pacer Mode</span>
+              <select id="cmPacer" class="atelier-select">
+                <option value="tempo">Slow Tempo (2-1-3)</option>
+                <option value="hold">Isometric Hold (25s)</option>
+                <option value="breath">Vagal Breath (4-1-7)</option>
+                <option value="flow">Timed Flow (60s)</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-row-2">
+            <label class="form-field">
+              <span>Energy</span>
+              <select id="cmEnergy" class="atelier-select">
+                <option value="low">Low / Floor</option>
+                <option value="steady" selected>Steady</option>
+                <option value="playful">Playful</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Dose</span>
+              <input type="text" id="cmDose" class="atelier-input" value="2 × 8 slow reps" />
+            </label>
+          </div>
+          <div class="checkbox-row">
+            <label class="inline-check"><input type="checkbox" id="cmUpstairs" checked /> Zero-Gear</label>
+            <label class="inline-check"><input type="checkbox" id="cmDownstairs" checked /> Home Gym</label>
+            <label class="inline-check"><input type="checkbox" id="cmTravel" checked /> Travel</label>
+          </div>
+          <label class="form-field">
+            <span>Soft-Joint Form Cue</span>
+            <textarea id="cmCues" class="atelier-textarea" rows="2" placeholder="Soft elbows/knees, slow tempo, stop before shaking..."></textarea>
+          </label>
+          <label class="form-field">
+            <span>360&deg; Breath Cue</span>
+            <input type="text" id="cmBreath" class="atelier-input" placeholder="Exhale from pelvic floor upward as you move." />
+          </label>
+          <label class="form-field">
+            <span>Demo Video Link (YouTube or MP4, optional)</span>
+            <input type="url" id="cmVideoUrl" class="atelier-input" placeholder="https://youtu.be/... or https://.../clip.mp4" />
+          </label>
+          <button type="submit" class="cta-gold welcome-primary">Save Move to Codex</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         TABBED GLASS STUDIO DRAWER (ARMOR · CODEX · GUIDE & SETTINGS)
+         ================================================================ -->
+    <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+    <aside class="studio-drawer" id="studioDrawer" aria-label="Studio Controls" hidden>
+      <div class="drawer-head">
+        <div>
+          <span class="modal-kicker">FLEUR DE DANCE</span>
+          <h2 class="drawer-title">Tensegrity Studio</h2>
+        </div>
+        <button type="button" class="icon-close-btn" id="drawerCloseBtn" aria-label="Close Studio Controls">
+          <svg viewBox="0 0 18 18" width="16" height="16" fill="none"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="drawer-tabs" role="tablist">
+        <button type="button" class="drawer-tab active" data-dtab="armor" role="tab" aria-selected="true">Joint Armor</button>
+        <button type="button" class="drawer-tab" data-dtab="codex" role="tab" aria-selected="false">Move Codex</button>
+        <button type="button" class="drawer-tab" data-dtab="guide" role="tab" aria-selected="false">Guide</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- TAB 1: JOINT ARMOR & CONSISTENCY -->
+        <div class="drawer-pane" id="drawerPaneArmor">
+          <section class="drawer-section">
+            <div class="rank-card">
+              <div class="rank-crest" id="heroRankIcon">I</div>
+              <div class="rank-info">
+                <span class="pop-heading" id="headerRankText">Lv. 1</span>
+                <strong class="rank-name" id="heroRankTitle">Fascial Explorer</strong>
+                <div class="xp-bar-track"><div class="xp-bar-fill" id="heroXpFill"></div></div>
+                <div class="rank-xp-meta">
+                  <span id="heroXpCurrent">0 XP</span>
+                  <span id="heroXpNext">120 XP to next</span>
                 </div>
               </div>
             </div>
-            <div class="hero-stats-row">
-              <div class="mini-stat">
-                <span class="mini-stat-val" id="statTotalSessions">0</span>
-                <span class="mini-stat-label">Micro-Quests</span>
-              </div>
-              <div class="mini-stat">
-                <span class="mini-stat-val" id="statRolling7">0</span>
-                <span class="mini-stat-label">Rolling 7 Days</span>
-              </div>
-              <div class="mini-stat">
-                <span class="mini-stat-val" id="statSmartStops">0</span>
-                <span class="mini-stat-label">Smart Stops</span>
-              </div>
-            </div>
-          </div>
 
-          <!-- Weekly Floor Tracker -->
-          <div class="panel floor-panel">
-            <div class="panel-header-row">
-              <div>
-                <div class="hero-eyebrow">Guilt-Free Consistency</div>
-                <h2 class="section-title">Track Floors, Not Ceilings</h2>
-              </div>
+            <div class="stats-trio">
+              <div class="stat-cell"><strong id="statTotalSessions">0</strong><span>Quests</span></div>
+              <div class="stat-cell"><strong id="statRolling7">0</strong><span>7-Day Floor</span></div>
+              <div class="stat-cell"><strong id="statSmartStops">0</strong><span>Smart Stops</span></div>
+            </div>
+          </section>
+
+          <section class="drawer-section">
+            <div class="drawer-sec-top">
+              <h3>Weekly Floor (No Monday Resets)</h3>
               <div class="floor-adjust">
-                <span class="muted-inline">Floor:</span>
-                <button class="step-btn" id="btnFloorMinus" aria-label="Decrease weekly floor">−</button>
+                <button type="button" class="step-btn" id="btnFloorMinus" aria-label="Decrease weekly goal">&minus;</button>
                 <strong id="floorTargetDisplay">2</strong>
-                <button class="step-btn" id="btnFloorPlus" aria-label="Increase weekly floor">＋</button>
+                <button type="button" class="step-btn" id="btnFloorPlus" aria-label="Increase weekly goal">+</button>
               </div>
             </div>
-            <p class="floor-copy" id="floorStatusCopy">
-              Complete 2 micro-sessions (even a 3-minute Rule of One!) over any rolling 7 days to keep your Joint Armor active. No Monday resets, ever.
-            </p>
-            <div class="floor-meter-track">
-              <div class="floor-meter-fill" id="floorMeterFill"></div>
+            <div class="xp-bar-track"><div class="xp-bar-fill sage" id="floorMeterFill"></div></div>
+            <p class="drawer-hint" id="floorStatusCopy"></p>
+          </section>
+
+          <section class="drawer-section">
+            <h3>Rolling 7-Day Armor Rings</h3>
+            <p class="drawer-hint">Tap any ring to deal a focused deck for that area.</p>
+            <div class="armor-rings-list" id="armorRingsGrid"></div>
+          </section>
+
+          <section class="drawer-section">
+            <div class="drawer-sec-top">
+              <h3>Studio Badges</h3>
+              <span class="drawer-hint" id="badgesCountMeta">0 / 9</span>
             </div>
-            <div class="preset-station-box">
-              <span class="control-label">Next-Time Open Invitation (Pre-Set Station)</span>
-              <div class="preset-picker-row">
-                <select id="presetStationSelect" class="studio-select"></select>
-                <button class="btn-secondary" id="btnSavePreset">Set</button>
+            <div class="badges-grid" id="badgesGrid"></div>
+          </section>
+
+          <section class="drawer-section">
+            <div class="drawer-sec-top">
+              <h3>Recent Log &amp; Backup</h3>
+              <div class="backup-row">
+                <button type="button" class="micro-btn" id="btnExportData">Export JSON</button>
+                <label class="micro-btn file-label-btn">
+                  Import
+                  <input type="file" id="inputImportData" accept=".json" hidden />
+                </label>
               </div>
             </div>
-          </div>
+            <div class="history-list" id="historyList"></div>
+          </section>
         </div>
 
-        <!-- Rolling 7-Day Armor Rings -->
-        <div class="section-block">
-          <div class="section-header">
-            <h2 class="section-title">Rolling 7-Day Movement Menu (Joint Armor)</h2>
-            <span class="section-meta">Tap any ring to deal a quick quest for that bucket</span>
-          </div>
-          <div class="armor-rings-grid" id="armorRingsGrid"></div>
-        </div>
-
-        <!-- Cozy Badges -->
-        <div class="section-block">
-          <div class="section-header">
-            <h2 class="section-title">Studio Badges</h2>
-            <span class="section-meta" id="badgesCountMeta">0 / 9 unlocked</span>
-          </div>
-          <div class="badges-grid" id="badgesGrid"></div>
-        </div>
-
-        <!-- Recent History & Backup -->
-        <div class="panel history-panel">
-          <div class="panel-header-row">
-            <h2 class="section-title">Recent Session Log</h2>
-            <div class="backup-actions">
-              <button class="btn-ghost-sm" id="btnExportData">⬇ Export Backup</button>
-              <label class="btn-ghost-sm file-upload-label">
-                ⬆ Import
-                <input type="file" id="inputImportData" accept=".json" hidden />
-              </label>
+        <!-- TAB 2: MOVE CODEX & CUSTOM MOVES -->
+        <div class="drawer-pane" id="drawerPaneCodex" hidden>
+          <section class="drawer-section">
+            <div class="codex-search-row">
+              <input type="search" id="codexSearch" class="atelier-input" placeholder="Search moves, cues, or gear..." />
+              <button type="button" class="cta-gold compact" id="btnOpenCustomMove">+ Custom</button>
             </div>
-          </div>
-          <div class="history-list" id="historyList"></div>
-        </div>
-      </section>
-
-      <!-- ==================== VIEW 3: MOVE CODEX ==================== -->
-      <section class="view" id="view-codex" aria-label="Move Codex and Field Guide">
-        <div class="panel codex-toolbar">
-          <div class="codex-search-row">
-            <input type="search" id="codexSearch" class="studio-input" placeholder="Search moves, equipment, cues (e.g. Bosu, TRX, vagal, shoulder)..." />
-            <button class="btn-primary" id="btnOpenCustomMove">＋ Custom Move</button>
-          </div>
-          <div class="codex-filters" id="codexFilters">
-            <button class="chip active" data-codex-filter="all">All Moves</button>
-            <button class="chip" data-codex-filter="favorites">★ Favorites</button>
-            <button class="chip" data-codex-filter="shoulders">🛡️ Shoulders</button>
-            <button class="chip" data-codex-filter="core">🌀 Core</button>
-            <button class="chip" data-codex-filter="lower">⚓ Hips &amp; Ankles</button>
-            <button class="chip" data-codex-filter="proprioception">🧭 Joint Sense</button>
-            <button class="chip" data-codex-filter="recovery">🌿 Recovery</button>
-            <button class="chip" data-codex-filter="snoozed">🙈 Snoozed</button>
-          </div>
-        </div>
-
-        <div class="codex-grid" id="codexGrid"></div>
-
-        <!-- Hypermobility Evidence Field Guide -->
-        <div class="section-block">
-          <div class="section-header">
-            <h2 class="section-title">Hypermobility Field Guide</h2>
-            <span class="section-meta">Quick reference distilled from your library</span>
-          </div>
-          <div class="guide-grid" id="fieldGuideGrid"></div>
-        </div>
-      </section>
-    </main>
-  </div>
-
-  <!-- ==================== MODAL: GUIDED SESSION RUNNER ==================== -->
-  <div class="modal-backdrop hidden" id="runnerModal" role="dialog" aria-modal="true" aria-labelledby="runnerMoveName">
-    <div class="modal-sheet runner-sheet">
-      <div class="runner-topbar">
-        <div class="runner-progress-dots" id="runnerDots"></div>
-        <div class="runner-top-actions">
-          <button class="btn-ghost-sm" id="btnRunnerSwap" title="Swap this exercise on the fly">🎲 Swap Move</button>
-          <button class="icon-btn" id="btnRunnerClose" aria-label="Exit session">✕</button>
-        </div>
-      </div>
-
-      <div class="runner-body">
-        <div class="runner-meta-row" id="runnerMetaBadges"></div>
-        <div class="runner-joint-warning hidden" id="runnerJointWarning" role="alert"></div>
-        <h2 class="runner-title" id="runnerMoveName">Exercise Name</h2>
-        <div class="runner-set-pill" id="runnerSetPill">Set 1 of 2 · 8 reps</div>
-
-        <!-- Animated Tempo / Breath / Hold Pacer -->
-        <div class="pacer-stage">
-          <div class="pacer-orb-shell">
-            <div class="pacer-orb" id="pacerOrb">
-              <div class="pacer-orb-inner">
-                <div class="pacer-phase-label" id="pacerPhaseLabel">Ready</div>
-                <div class="pacer-count" id="pacerCount">—</div>
-                <div class="pacer-sub" id="pacerSub">Tap Start Pacer</div>
-              </div>
+            <div class="pop-pill-row" id="codexFilters">
+              <button type="button" class="pop-pill active" data-codex-filter="all">All</button>
+              <button type="button" class="pop-pill" data-codex-filter="favorites">Favorites</button>
+              <button type="button" class="pop-pill" data-codex-filter="shoulders">Shoulders</button>
+              <button type="button" class="pop-pill" data-codex-filter="core">Core</button>
+              <button type="button" class="pop-pill" data-codex-filter="lower">Hips</button>
+              <button type="button" class="pop-pill" data-codex-filter="proprioception">Joint Sense</button>
+              <button type="button" class="pop-pill" data-codex-filter="recovery">Recovery</button>
+              <button type="button" class="pop-pill" data-codex-filter="snoozed">Snoozed</button>
             </div>
-          </div>
-
-          <div class="pacer-controls">
-            <button class="btn-primary" id="btnPacerPlay">▶ Start Pacer</button>
-            <button class="btn-secondary" id="btnPacerReset">↺ Reset</button>
-            <button class="btn-secondary" id="btnPacerSound">🔔 Chimes On</button>
-          </div>
+            <div class="codex-list" id="codexGrid"></div>
+          </section>
         </div>
 
-        <!-- Hypermobility & Breath Cues -->
-        <div class="runner-cues-grid">
-          <div class="cue-box">
-            <div class="cue-box-title">🛡️ Soft-Joint Form Cue</div>
-            <p id="runnerFormCue"></p>
-          </div>
-          <div class="cue-box cue-breath">
-            <div class="cue-box-title">🌬️ 360° Breath &amp; IAP</div>
-            <p id="runnerBreathCue"></p>
-          </div>
+        <!-- TAB 3: GUIDE, BASICS & SETTINGS -->
+        <div class="drawer-pane" id="drawerPaneGuide" hidden>
+          <section class="drawer-section">
+            <h3>Studio Theme</h3>
+            <div class="pop-pill-row" id="themeToggleGroup">
+              <button type="button" class="pop-pill active" data-theme-choice="dark">Obsidian Dark</button>
+              <button type="button" class="pop-pill" data-theme-choice="light">Warm Parchment</button>
+            </div>
+          </section>
+
+          <section class="drawer-section">
+            <h3>Export Quest Card</h3>
+            <button type="button" class="pill-ghost full-w" id="exportCardDrawerBtn">Export Branded Quest Card (PNG)</button>
+          </section>
+
+          <section class="drawer-section">
+            <h3>Hypermobility Basics</h3>
+            <div class="guide-box">
+              <strong>What is Tensegrity?</strong>
+              <p>Like a suspension tent, balanced muscular tension holds your joints cleanly in place so you never hang on stretchy ligaments. Keep knees and elbows about <strong>5% soft</strong> instead of locking them.</p>
+            </div>
+            <div class="guide-box">
+              <strong>Smart Stops = Full Credit</strong>
+              <p>If muscles shake or form wobbles, tap <strong>Bank Early &amp; Win</strong> inside the pacer. Stopping before fatigue protects connective tissue and always earns full credit.</p>
+            </div>
+            <div class="field-guide-list" id="fieldGuideGrid"></div>
+          </section>
+
+          <section class="drawer-section">
+            <h3>Keyboard Shortcuts</h3>
+            <div class="shortcuts-list">
+              <div><kbd>Space</kbd> Start Session / Pacer</div>
+              <div><kbd>R</kbd> Deal New Deck</div>
+              <div><kbd>Z</kbd> Undo Last Change</div>
+              <div><kbd>Esc</kbd> Close Panels</div>
+            </div>
+          </section>
         </div>
-        <div class="runner-tip" id="runnerTensegrityTip"></div>
       </div>
+    </aside>
 
-      <div class="runner-footer">
-        <button class="btn-wise" id="btnBankEarly" title="Stop before fatigue or joint shaking — full XP awarded!">
-          🧠 Form Felt Shaky — Bank Early &amp; Win
-        </button>
-        <div class="runner-nav-btns">
-          <button class="btn-secondary" id="btnRunnerPrev">← Back</button>
-          <button class="btn-accent" id="btnRunnerNext">Complete Set →</button>
-        </div>
-      </div>
-    </div>
+    <!-- Toast Notification -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
   </div>
 
-  <!-- ==================== MODAL: SWAP / ADD MOVE PICKER ==================== -->
-  <div class="modal-backdrop hidden" id="pickerModal" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
-    <div class="modal-sheet picker-sheet">
-      <div class="modal-header">
-        <div>
-          <h3 id="pickerTitle">Choose Replacement Move</h3>
-          <p class="muted-text" id="pickerSubtitle">Filtered for your current room, energy &amp; joint check-in.</p>
-        </div>
-        <button class="icon-btn" id="btnPickerClose" aria-label="Close">✕</button>
-      </div>
-      <div class="picker-search-bar">
-        <input type="search" id="pickerSearch" class="studio-input" placeholder="Filter by name, equipment, or bucket..." />
-        <label class="checkbox-inline">
-          <input type="checkbox" id="pickerShowAll" />
-          <span>Show all rooms</span>
-        </label>
-      </div>
-      <div class="picker-list" id="pickerList"></div>
-    </div>
-  </div>
-
-  <!-- ==================== MODAL: QUEST COMPLETE CELEBRATION ==================== -->
-  <div class="modal-backdrop hidden" id="completeModal" role="dialog" aria-modal="true" aria-labelledby="completeHeading">
-    <div class="modal-sheet complete-sheet">
-      <div class="complete-emblem" id="completeEmblem">✦</div>
-      <h2 id="completeHeading">Quest Banked!</h2>
-      <p class="complete-subtitle" id="completeSubtitle">Joint armor reinforced without draining your battery.</p>
-
-      <div class="complete-rewards" id="completeRewards"></div>
-      <div class="complete-badges hidden" id="completeNewBadges"></div>
-      <div class="complete-next-step" id="completeNextStep"></div>
-
-      <div class="complete-preset-card">
-        <label class="control-label" for="completePresetSelect">🚪 Leave one station pre-set for Future You? (Optional +10 XP)</label>
-        <select id="completePresetSelect" class="studio-select"></select>
-      </div>
-
-      <button class="btn-accent btn-full" id="btnCloseComplete">Return to Studio Deck</button>
-    </div>
-  </div>
-
-  <!-- ==================== MODAL: CREATE CUSTOM MOVE ==================== -->
-  <div class="modal-backdrop hidden" id="customMoveModal" role="dialog" aria-modal="true" aria-labelledby="customMoveTitle">
-    <div class="modal-sheet picker-sheet">
-      <div class="modal-header">
-        <div>
-          <h3 id="customMoveTitle">Add Custom Movement Card</h3>
-          <p class="muted-text">Add your own PT drill, dance prep, or joint-stability move.</p>
-        </div>
-        <button class="icon-btn" id="btnCustomClose" aria-label="Close">✕</button>
-      </div>
-      <form id="customMoveForm" class="custom-form">
-        <label class="form-field">
-          <span>Move Name *</span>
-          <input type="text" id="cmName" class="studio-input" required placeholder="e.g. Scapular Wall Angels" />
-        </label>
-        <div class="form-row-2">
-          <label class="form-field">
-            <span>Armor Bucket</span>
-            <select id="cmBucket" class="studio-select">
-              <option value="shoulders">🛡️ Shoulder Armor</option>
-              <option value="core">🌀 Spiral &amp; Core</option>
-              <option value="lower">⚓ Hips &amp; Ankles</option>
-              <option value="proprioception">🧭 Joint Sense</option>
-              <option value="recovery">🌿 Vagal &amp; Reset</option>
-            </select>
-          </label>
-          <label class="form-field">
-            <span>Pacer Mode</span>
-            <select id="cmPacer" class="studio-select">
-              <option value="tempo">Slow Tempo (2s up · 1s · 3s down)</option>
-              <option value="hold">Isometric Hold (25s)</option>
-              <option value="breath">Vagal Breath (4s in · 7s out)</option>
-              <option value="flow">Timed Flow (60s)</option>
-            </select>
-          </label>
-        </div>
-        <div class="form-row-2">
-          <label class="form-field">
-            <span>Energy Level</span>
-            <select id="cmEnergy" class="studio-select">
-              <option value="low">🌿 Low / Floor-Friendly</option>
-              <option value="steady" selected>⚖️ Steady</option>
-              <option value="playful">✨ Playful</option>
-            </select>
-          </label>
-          <label class="form-field">
-            <span>Dose Label</span>
-            <input type="text" id="cmDose" class="studio-input" value="2 × 8 slow reps" />
-          </label>
-        </div>
-        <label class="form-field">
-          <span>Available In</span>
-          <div class="checkbox-row">
-            <label class="checkbox-inline"><input type="checkbox" id="cmUpstairs" checked /> Office</label>
-            <label class="checkbox-inline"><input type="checkbox" id="cmDownstairs" checked /> Home Gym</label>
-            <label class="checkbox-inline"><input type="checkbox" id="cmTravel" checked /> Travel</label>
-          </div>
-        </label>
-        <label class="form-field">
-          <span>Hypermobility Form Cue</span>
-          <textarea id="cmCues" class="studio-textarea" rows="2" placeholder="Soft elbows/knees, slow tempo, stop before shaking..."></textarea>
-        </label>
-        <label class="form-field">
-          <span>360° Breath / Tensegrity Cue</span>
-          <input type="text" id="cmBreath" class="studio-input" placeholder="Exhale from pelvic floor upward as you move." />
-        </label>
-        <button type="submit" class="btn-primary btn-full">Save Move to Codex</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- ==================== MODAL: BASICS / HOW IT WORKS ==================== -->
-  <div class="modal-backdrop hidden" id="basicsModal" role="dialog" aria-modal="true" aria-labelledby="basicsModalTitle">
-    <div class="modal-sheet picker-sheet basics-sheet">
-      <div class="modal-header">
-        <div>
-          <h3 id="basicsModalTitle">How Tensegrity Quest Works</h3>
-          <p class="muted-text">Plain-English guide to joint-smart micro-workouts — zero burnout, zero equipment required.</p>
-        </div>
-        <button class="icon-btn" id="btnBasicsClose" aria-label="Close">✕</button>
-      </div>
-      <div class="basics-body">
-        <div class="basics-item">
-          <h4>🌿 What is “Tensegrity”?</h4>
-          <p>Think of your body like a suspension tent: balanced tension across your muscles and fascia holds your joints cleanly in place so you don’t hang on stretchy ligaments.</p>
-        </div>
-        <div class="basics-item">
-          <h4>🛡️ Soft, Unlocked Joints + Joint Guard</h4>
-          <p>Keep knees and elbows about <strong>5% soft</strong> instead of snapping them locked. If any joint feels tender or unstable today, tap <strong>🛡️ Joint Guard</strong> to auto-filter gentler moves.</p>
-        </div>
-        <div class="basics-item">
-          <h4>🌬️ 360° Breath (IAP)</h4>
-          <p>IAP stands for <em>Intra-Abdominal Pressure</em>—simply breathe smoothly into the front, sides, and back of your ribcage, then exhale gently upward from your pelvic floor as you move.</p>
-        </div>
-        <div class="basics-item">
-          <h4>🧠 Weekly Goal &amp; “Smart Stops”</h4>
-          <p>Aim for <strong>2 short sessions</strong> (even a 3-minute snack!) across any rolling 7 days. If your form feels shaky, tap <strong>Bank Early &amp; Win</strong> inside the pacer—you still earn full credit for listening to your body.</p>
-        </div>
-        <div class="basics-item">
-          <h4>🪴 Zero-Gear vs. Home Gym</h4>
-          <p>By default, your deck deals <strong>Zero-Gear</strong> studio &amp; living-room moves (bodyweight, wall, or chair). Have bands, a Bosu, or TRX? Tap <strong>⚙ Customize</strong> to switch to <strong>Home Gym</strong> or <strong>Travel</strong> anytime.</p>
-        </div>
-      </div>
-      <button class="btn-accent btn-full" id="btnBasicsDone" type="button">Got It — Let’s Move Safely!</button>
-    </div>
-  </div>
-
-  <!-- Toast feedback -->
-  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
-
-  <!-- Classic scripts so file:// double-click works with zero build or server! -->
-  <script src="data.js?v=1.3.0"></script>
-  <script src="audio.js?v=1.3.0"></script>
-  <script src="app.js?v=1.3.0"></script>
+  <script src="data.js?v=2.1.0"></script>
+  <script src="audio.js?v=2.1.0"></script>
+  <script src="diagrams.js?v=2.1.0"></script>
+  <script src="app.js?v=2.1.0"></script>
 </body>
 </html>

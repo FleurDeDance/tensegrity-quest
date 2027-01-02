@@ -1,16 +1,19 @@
 /* ==========================================================================
-   TENSEGRITY QUEST — Main Application Engine
-   Zero-dependency, offline-first, localStorage persisted studio-RPG app
+   TENSEGRITY QUEST — AAA Somatic Atelier Engine (v2.0.0)
+   Fleur de Dance • Zero-dependency, Wall-Clock Pacer, Wake Lock, Undo & PNG
    ========================================================================== */
 
 (function () {
   const DATA = window.TQ_DATA;
   const AUDIO = window.TQ_AUDIO;
+  const DIAGRAMS = window.TQ_DIAGRAMS;
 
-  const STORAGE_KEY = 'tensegrity_quest_state_v1';
+  const STORAGE_KEY = 'tensegrity_quest_state_v2';
+  const LEGACY_KEY = 'tensegrity_quest_state_v1';
 
   const DEFAULT_STATE = {
-    theme: 'studio',
+    theme: 'dark',
+    welcomeSeen: false,
     soundEnabled: true,
     space: 'upstairs',
     energy: 'steady',
@@ -18,9 +21,9 @@
     focusBucket: 'balanced',
     flaggedJoints: [],
     activeMenuId: null,
-    deckTitle: 'Your Drawn Quest Deck',
-    deckSubtitle: 'Swap, lock, or adjust any card in one tap.',
-    deck: [], // [{ uid, exerciseId, sets, reps, holdSec, locked }]
+    deckTitle: 'Smart Balanced Deck · Zero-Gear',
+    deckSubtitle: 'Soft, unlocked joints · 360° breath · Stop early anytime for full credit.',
+    deck: [],
     xp: 0,
     weeklyFloor: 2,
     smartStops: 0,
@@ -30,39 +33,76 @@
     favorites: ['banded_external_rotations', 'dead_bug_wall', 'glute_bridge_bosu', 'vagal_prolonged_exhale'],
     snoozed: [],
     customExercises: [],
-    history: [] // [{ id, timestamp, title, space, energy, buckets, moveCount, xp, earlyStop }]
+    history: []
   };
 
   let state = loadState();
   let pickerContext = null; // { mode: 'swap' | 'add', cardUid?: string }
   let activeCodexFilter = 'all';
+  let activeDrawerTab = 'armor';
+  let activePopover = null; // 'session' | 'guard' | null
+  let welcomeEnergyChoice = state.energy || 'steady';
+  let undoStack = [];
+  let wakeLockSentinel = null;
+  let toastTimer = null;
+  let demoCtrl = null;
+  let demoExercise = null;
+  let demoMode = 'diagram';
+  let runnerView = 'pacer';
+  let runnerDemoCtrl = null;
 
-  // Guided Session Runner ephemeral state
-  let runner = {
+  // Guided Session Runner ephemeral state (Wall-Clock Date.now() driven)
+  const runner = {
     open: false,
     cardIndex: 0,
     currentSet: 1,
-    sideIndex: 0, // 0 = Side 1, 1 = Side 2 (if perSide)
+    sideIndex: 0,
     timerId: null,
     running: false,
     phaseIdx: 0,
-    phaseRemaining: 0,
+    phaseRemainingMs: 0,
+    phaseEndAt: 0,
+    lastDisplayedSec: -1,
     repCount: 1,
-    holdRemaining: 0
+    holdRemainingMs: 0,
+    holdEndAt: 0,
+    breatheToggle: true,
+    lastBreatheStep: 0
   };
 
   /* ------------------------------------------------------------------------
-     PERSISTENCE & HELPERS
+     PERSISTENCE & SAFE STORAGE (Try/Catch Wrapped per Studio Standards)
      ------------------------------------------------------------------------ */
-  function sanitizeState(parsed) {
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  function clone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function safeGetStorage(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch (_) {
       return null;
     }
-    const merged = Object.assign(structuredCloneFallback(DEFAULT_STATE), parsed);
+  }
+
+  function safeSetStorage(key, val) {
+    try {
+      localStorage.setItem(key, val);
+    } catch (_) {
+      // Graceful no-op in restricted Safari/Brave/iframe contexts
+    }
+  }
+
+  function sanitizeState(parsed) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const merged = Object.assign(clone(DEFAULT_STATE), parsed);
+    merged.theme = merged.theme === 'light' ? 'light' : 'dark';
+    merged.welcomeSeen = !!merged.welcomeSeen;
+    merged.soundEnabled = merged.soundEnabled !== false;
     if (!DATA.SPACES[merged.space]) merged.space = DEFAULT_STATE.space;
     if (!['low', 'steady', 'playful'].includes(merged.energy)) merged.energy = DEFAULT_STATE.energy;
-    const validDurations = [3, 8, 12, 18];
-    if (!validDurations.includes(Number(merged.duration))) merged.duration = DEFAULT_STATE.duration;
+    if (![3, 8, 12, 18].includes(Number(merged.duration))) merged.duration = DEFAULT_STATE.duration;
+    merged.duration = Number(merged.duration);
     if (merged.focusBucket !== 'balanced' && !DATA.BUCKETS[merged.focusBucket]) {
       merged.focusBucket = 'balanced';
     }
@@ -84,30 +124,43 @@
     merged.deck = merged.deck.filter(
       (c) => c && typeof c === 'object' && validIds.has(c.exerciseId)
     );
+    merged.weeklyFloor = Math.max(1, Math.min(7, Number(merged.weeklyFloor) || 2));
+    merged.xp = Math.max(0, Number(merged.xp) || 0);
+    merged.smartStops = Math.max(0, Number(merged.smartStops) || 0);
+    merged.swapsMade = Math.max(0, Number(merged.swapsMade) || 0);
     return merged;
   }
 
   function loadState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return structuredCloneFallback(DEFAULT_STATE);
-      const clean = sanitizeState(JSON.parse(raw));
-      return clean || structuredCloneFallback(DEFAULT_STATE);
-    } catch (e) {
-      return structuredCloneFallback(DEFAULT_STATE);
+    const rawV2 = safeGetStorage(STORAGE_KEY);
+    if (rawV2) {
+      try {
+        const clean = sanitizeState(JSON.parse(rawV2));
+        if (clean) return clean;
+      } catch (_) {}
     }
+
+    // Gentle migration from v1 user progress while presenting v2 Obsidian Dark & Check-In Gate
+    const rawV1 = safeGetStorage(LEGACY_KEY);
+    if (rawV1) {
+      try {
+        const old = JSON.parse(rawV1);
+        if (old && typeof old === 'object') {
+          const migrated = sanitizeState({
+            ...old,
+            theme: 'dark',
+            welcomeSeen: false
+          });
+          if (migrated) return migrated;
+        }
+      } catch (_) {}
+    }
+
+    return clone(DEFAULT_STATE);
   }
 
   function saveState() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {
-      // Graceful no-op if storage full/blocked
-    }
-  }
-
-  function structuredCloneFallback(obj) {
-    return JSON.parse(JSON.stringify(obj));
+    safeSetStorage(STORAGE_KEY, JSON.stringify(state));
   }
 
   function uid() {
@@ -122,14 +175,6 @@
     return getAllExercises().find((e) => e.id === id) || null;
   }
 
-  function showToast(msg) {
-    const el = document.getElementById('toast');
-    el.textContent = msg;
-    el.classList.remove('hidden');
-    clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.add('hidden'), 2600);
-  }
-
   function escapeHtml(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')
@@ -138,16 +183,147 @@
       .replace(/"/g, '&quot;');
   }
 
+  function capitalize(str) {
+    const s = String(str || '');
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  /* ------------------------------------------------------------------------
+     UNDO HISTORY STACK (Up to 20 Deck/Filter Snapshots)
+     ------------------------------------------------------------------------ */
+  function pushUndoSnapshot() {
+    undoStack.push(
+      clone({
+        deck: state.deck,
+        activeMenuId: state.activeMenuId,
+        deckTitle: state.deckTitle,
+        deckSubtitle: state.deckSubtitle,
+        space: state.space,
+        energy: state.energy,
+        duration: state.duration,
+        focusBucket: state.focusBucket,
+        flaggedJoints: state.flaggedJoints
+      })
+    );
+    if (undoStack.length > 20) undoStack.shift();
+    updateUndoButton();
+  }
+
+  function undoLastChange() {
+    if (!undoStack.length) return;
+    const prev = undoStack.pop();
+    Object.assign(state, prev);
+    saveState();
+    AUDIO.cardSwap();
+    showToast('Restored previous deck.');
+    renderAll();
+  }
+
+  function updateUndoButton() {
+    const btn = document.getElementById('undoBtn');
+    if (btn) btn.disabled = undoStack.length === 0;
+  }
+
+  /* ------------------------------------------------------------------------
+     WAKE LOCK & MANDATORY EXIT CUTOFF (AGENTS.md Standards)
+     ------------------------------------------------------------------------ */
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !wakeLockSentinel) {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        wakeLockSentinel.addEventListener('release', () => {
+          wakeLockSentinel = null;
+        });
+      }
+    } catch (_) {
+      wakeLockSentinel = null;
+    }
+  }
+
+  function releaseWakeLock() {
+    if (wakeLockSentinel) {
+      try {
+        wakeLockSentinel.release().catch(() => {});
+      } catch (_) {}
+      wakeLockSentinel = null;
+    }
+  }
+
+  function stopDemoMedia() {
+    if (demoCtrl) {
+      demoCtrl.destroy();
+      demoCtrl = null;
+    }
+    const videoWrap = document.getElementById('demoVideoWrap');
+    if (videoWrap) {
+      videoWrap.querySelectorAll('video, audio').forEach((m) => {
+        try { m.pause(); } catch (_) {}
+      });
+      videoWrap.querySelectorAll('iframe').forEach((f) => {
+        try { f.removeAttribute('src'); } catch (_) {}
+      });
+      videoWrap.innerHTML = '';
+    }
+  }
+
+  function stopRunnerDemo() {
+    if (runnerDemoCtrl) {
+      runnerDemoCtrl.destroy();
+      runnerDemoCtrl = null;
+    }
+  }
+
+  function stopAllMediaAndTimers() {
+    if (runner.timerId) {
+      clearInterval(runner.timerId);
+      runner.timerId = null;
+    }
+    runner.running = false;
+    clearTimeout(toastTimer);
+    toastTimer = null;
+    releaseWakeLock();
+    stopDemoMedia();
+    stopRunnerDemo();
+
+    if (AUDIO && typeof AUDIO.stopAll === 'function') {
+      AUDIO.stopAll();
+    }
+    try {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch (_) {}
+
+    const playBtn = document.getElementById('btnPacerPlay');
+    if (playBtn) playBtn.textContent = 'Start Pacer';
+  }
+
+  window.addEventListener('pagehide', stopAllMediaAndTimers);
+  window.addEventListener('beforeunload', stopAllMediaAndTimers);
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'fddStopAudio') {
+      stopAllMediaAndTimers();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && runner.running) {
+      requestWakeLock();
+    }
+  });
+
   /* ------------------------------------------------------------------------
      COMPATIBILITY FILTERING (SPACE, ENERGY, JOINTS)
      ------------------------------------------------------------------------ */
   function fitsSpace(ex, spaceId) {
-    if (spaceId === 'upstairs' && ex.posture === 'floor') {
-      return false;
-    }
-    if (ex.spaces && Array.isArray(ex.spaces)) {
-      return ex.spaces.includes(spaceId);
-    }
+    if (spaceId === 'upstairs' && ex.posture === 'floor') return false;
+    if (ex.spaces && Array.isArray(ex.spaces)) return ex.spaces.includes(spaceId);
     const spaceEquip = DATA.SPACES[spaceId]?.equipment || [];
     if (ex.requiredEquip && ex.requiredEquip.length) {
       return ex.requiredEquip.some((eq) => spaceEquip.includes(eq));
@@ -158,13 +334,12 @@
 
   function fitsEnergy(ex, energy) {
     if (energy === 'low') {
-      // Hashimoto's / Low-BP friendly: strictly floor or seated low-energy work
       return (ex.energy || []).includes('low') && (ex.posture === 'floor' || ex.posture === 'seated');
     }
     if (energy === 'steady') {
       return (ex.energy || []).includes('steady') || (ex.energy || []).includes('low');
     }
-    return true; // playful allows full library
+    return true;
   }
 
   function fitsJoints(ex, flagged) {
@@ -220,8 +395,7 @@
       sets,
       reps: ex.reps || null,
       holdSec: ex.holdSec || null,
-      locked: false,
-      justSwapped: true
+      locked: false
     };
   }
 
@@ -254,11 +428,7 @@
   function formatCardDose(card, ex) {
     const sideLabels = getSideLabels(ex);
     const sideTxt =
-      sideLabels.length === 3
-        ? ' each shape'
-        : sideLabels.length === 2
-          ? ' / side'
-          : '';
+      sideLabels.length === 3 ? ' each shape' : sideLabels.length === 2 ? ' / side' : '';
     if (ex.pacerMode === 'hold' || ex.pacerMode === 'flow') {
       const sec = card.holdSec || ex.holdSec || 25;
       return `${card.sets} × ${sec}s${sideTxt}`;
@@ -271,8 +441,27 @@
     return `${card.sets} × ${reps} reps${sideTxt}`;
   }
 
+  function formatPacerTag(ex) {
+    if (ex.pacerMode === 'hold') return 'Isometric Hold';
+    if (ex.pacerMode === 'flow') return 'Guided Flow';
+    if (ex.pacerMode === 'breath') {
+      const t = ex.tempo || { inhale: 4, exhale: 7 };
+      return `Breath ${t.inhale || 4}-${t.exhale || 7}`;
+    }
+    const t = ex.tempo || { up: 2, hold: 1, down: 3 };
+    return ex.phaseOrder === 'down-hold-up'
+      ? `Tempo ${t.down || 3}-${t.hold || 1}-${t.up || 2}`
+      : `Tempo ${t.up || 2}-${t.hold || 1}-${t.down || 3}`;
+  }
+
+  function energyLabel(energy) {
+    if (energy === 'low') return 'Low / Floor';
+    if (energy === 'playful') return 'Playful';
+    return 'Steady';
+  }
+
   /* ------------------------------------------------------------------------
-     ROLLING 7-DAY ANALYTICS & RPG PROGRESSION
+     ROLLING 7-DAY ANALYTICS & RANKS
      ------------------------------------------------------------------------ */
   function getRolling7History() {
     const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -289,6 +478,13 @@
       });
     });
     return counts;
+  }
+
+  function getLowestBucket() {
+    const counts = getBucketCounts7Days();
+    const keys = Object.keys(DATA.BUCKETS);
+    keys.sort((a, b) => counts[a] / DATA.BUCKETS[a].weeklyTarget - counts[b] / DATA.BUCKETS[b].weeklyTarget);
+    return DATA.BUCKETS[keys[0]];
   }
 
   function getCurrentRank() {
@@ -312,7 +508,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     SMART DECK DEALER & MENU LOADER
+     SMART DECK DEALER & QUICK MENU LOADER
      ------------------------------------------------------------------------ */
   function targetCardCount(duration) {
     if (duration <= 3) return 1;
@@ -322,6 +518,10 @@
   }
 
   function dealFreshDeck(opts = {}) {
+    if (!opts.skipUndo && state.deck.length) {
+      pushUndoSnapshot();
+    }
+
     const count = targetCardCount(state.duration);
     const keepLocked = opts.keepLocked !== false;
     let droppedForJoints = 0;
@@ -341,8 +541,6 @@
 
     const bucketCounts = getBucketCounts7Days();
     const allBucketKeys = Object.keys(DATA.BUCKETS);
-
-    // Prioritize buckets that are lowest in the rolling 7-day window!
     const sortedBuckets = [...allBucketKeys].sort((a, b) => {
       const ratioA = bucketCounts[a] / DATA.BUCKETS[a].weeklyTarget;
       const ratioB = bucketCounts[b] / DATA.BUCKETS[b].weeklyTarget;
@@ -358,19 +556,15 @@
       if (focus !== 'balanced') {
         desiredBucket = focus;
       } else if (state.energy === 'low') {
-        // Gentle low-energy mix: recovery + gentle floor/seated stability
         const lowOrder = ['recovery', 'shoulders', 'lower', 'core', 'proprioception'];
         desiredBucket = lowOrder[result.length % lowOrder.length];
       } else if (count < 3) {
-        // 3-Min Rule of One: target the LOWEST Armor Ring cleanly
         desiredBucket = sortedBuckets[result.length % sortedBuckets.length];
       } else {
-        // Start with proprioception warm-up on slot 0, then fill lowest non-proprioception armor rings
-        if (result.length === 0) {
-          desiredBucket = 'proprioception';
-        } else {
-          desiredBucket = remainingBuckets[(result.length - 1) % remainingBuckets.length];
-        }
+        desiredBucket =
+          result.length === 0
+            ? 'proprioception'
+            : remainingBuckets[(result.length - 1) % remainingBuckets.length];
       }
 
       let pool = getCompatiblePool({
@@ -378,14 +572,9 @@
         excludeIds: Array.from(usedIds)
       });
 
-      // Fallback 1: any compatible bucket for current space/energy/joints
       if (!pool.length) {
-        pool = getCompatiblePool({
-          bucket: 'balanced',
-          excludeIds: Array.from(usedIds)
-        });
+        pool = getCompatiblePool({ bucket: 'balanced', excludeIds: Array.from(usedIds) });
       }
-      // Fallback 2: relax energy if strict low-energy pool exhausted (never relaxes Joint Guard!)
       if (!pool.length) {
         pool = getCompatiblePool({
           bucket: 'balanced',
@@ -406,23 +595,22 @@
     state.activeMenuId = null;
 
     const spaceLabel = DATA.SPACES[state.space].shortLabel;
-    const focusLabel =
-      focus === 'balanced' ? 'Smart Balanced' : DATA.BUCKETS[focus].name;
+    const focusLabel = focus === 'balanced' ? 'Smart Balanced' : DATA.BUCKETS[focus].name;
     state.deckTitle = `${focusLabel} Deck · ${spaceLabel}`;
     state.deckSubtitle =
       state.duration === 3
-        ? 'Rule of One: just 1 high-value move. You have full permission to stop right after!'
-        : `Tailored for ${state.energy} energy${state.flaggedJoints.length ? ' · protecting flagged joints' : ''}.`;
+        ? 'Rule of One: just 1 high-value move. Full permission to stop right after.'
+        : `Tailored for ${energyLabel(state.energy).toLowerCase()} energy${state.flaggedJoints.length ? ' · protecting flagged joints' : ''}.`;
 
     saveState();
     if (!opts.silent) {
       AUDIO.cardSwap();
       if (droppedForJoints > 0) {
-        showToast(`🛡️ Replaced ${droppedForJoints} locked card(s) to protect flagged joints.`);
+        showToast(`Joint Guard replaced ${droppedForJoints} locked card(s) for safety.`);
       } else if (relaxedEnergy) {
-        showToast('🎲 Deck dealt (included steady moves to honor your room & joint filters).');
+        showToast('Fresh deck dealt (included steady moves to match your filters).');
       } else {
-        showToast('🎲 Fresh movement deck dealt!');
+        showToast('Fresh movement deck dealt.');
       }
     }
     renderAll();
@@ -447,10 +635,7 @@
         excludeIds: Array.from(reservedIds)
       });
       if (!altPool.length) {
-        altPool = getCompatiblePool({
-          bucket: 'balanced',
-          excludeIds: Array.from(reservedIds)
-        });
+        altPool = getCompatiblePool({ bucket: 'balanced', excludeIds: Array.from(reservedIds) });
       }
       if (!altPool.length) {
         altPool = getCompatiblePool({
@@ -476,13 +661,17 @@
       const parts = [];
       if (swappedCount) parts.push(`swapped ${swappedCount}`);
       if (removedCount) parts.push(`removed ${removedCount}`);
-      showToast(`🛡️ Joint Guard auto-${parts.join(' & ')} card(s) to protect ${jointLabel}.`);
+      showToast(`Joint Guard auto-${parts.join(' & ')} card(s) to protect ${jointLabel}.`);
     }
   }
 
-  function loadQuickMenu(menuId) {
+  function loadQuickMenu(menuId, opts = {}) {
     const menu = DATA.QUICK_MENUS.find((m) => m.id === menuId);
     if (!menu) return;
+
+    if (!opts.skipUndo && state.deck.length) {
+      pushUndoSnapshot();
+    }
 
     if (menu.dynamic === 'rule_of_one') {
       state.duration = 3;
@@ -490,29 +679,25 @@
       const pool = getCompatiblePool();
       const pick = pickWeightedRandom(pool.length ? pool : getCompatiblePool({ ignoreEnergy: true }));
       if (!pick) {
-        showToast('No compatible moves match your current filters — try un-snoozing or clearing a joint.');
+        showToast('No compatible moves match your current filters.');
         return;
       }
       state.deck = [createDeckCard(pick, state.energy, 1)];
-      state.deckTitle = '⚡ Rule of One (3-Min Spark)';
-      state.deckSubtitle = 'Walk in, do this single controlled move, and you have full permission to stop!';
+      state.deckTitle = 'Rule of One (3-Min Spark)';
+      state.deckSubtitle = 'One controlled stability move. Full permission to stop right after.';
       saveState();
-      AUDIO.cardSwap();
-      showToast('⚡ Rule of One loaded — zero pressure!');
+      if (!opts.silent) {
+        AUDIO.cardSwap();
+        showToast('Rule of One loaded — zero pressure.');
+      }
+      closePopovers();
       renderAll();
       return;
     }
 
-    // Switch space, energy & duration cleanly to match the curated menu
-    if (menu.space && menu.space !== 'any') {
-      state.space = menu.space;
-    }
-    if (menu.energy) {
-      state.energy = menu.energy;
-    }
-    if (menu.durationMin) {
-      state.duration = menu.durationMin;
-    }
+    if (menu.space && menu.space !== 'any') state.space = menu.space;
+    if (menu.energy) state.energy = menu.energy;
+    if (menu.durationMin) state.duration = menu.durationMin;
 
     const cards = [];
     const reservedIds = new Set(menu.exerciseIds || []);
@@ -531,15 +716,9 @@
 
       if (needsSwap) {
         const excludeList = Array.from(new Set([...usedIds, ...reservedIds]));
-        let altPool = getCompatiblePool({
-          bucket: ex.bucket,
-          excludeIds: excludeList
-        });
+        let altPool = getCompatiblePool({ bucket: ex.bucket, excludeIds: excludeList });
         if (!altPool.length) {
-          altPool = getCompatiblePool({
-            bucket: 'balanced',
-            excludeIds: excludeList
-          });
+          altPool = getCompatiblePool({ bucket: 'balanced', excludeIds: excludeList });
         }
         if (!altPool.length) {
           altPool = getCompatiblePool({
@@ -564,14 +743,17 @@
 
     state.deck = cards;
     state.activeMenuId = menu.id;
-    state.deckTitle = `${menu.icon} ${menu.title}`;
+    state.deckTitle = menu.title;
     state.deckSubtitle = menu.subtitle;
     saveState();
-    AUDIO.cardSwap();
-    if (skippedUnsafe > 0) {
-      showToast(`Loaded ${menu.title} (skipped ${skippedUnsafe} move(s) to honor Joint Guard).`);
-    } else {
-      showToast(`Loaded: ${menu.title}`);
+    closePopovers();
+    if (!opts.silent) {
+      AUDIO.cardSwap();
+      if (skippedUnsafe > 0) {
+        showToast(`Loaded ${menu.title} (skipped ${skippedUnsafe} move(s) for Joint Guard).`);
+      } else {
+        showToast(`Loaded: ${menu.title}`);
+      }
     }
     renderAll();
   }
@@ -583,7 +765,6 @@
     const currentEx = getExerciseById(currentCard.exerciseId);
     const excludeIds = state.deck.map((c) => c.exerciseId);
 
-    // Prefer same bucket first, then any compatible move
     let relaxedEnergy = false;
     let pool = getCompatiblePool({
       bucket: currentEx ? currentEx.bucket : 'balanced',
@@ -601,6 +782,7 @@
       return;
     }
 
+    pushUndoSnapshot();
     const pick = pickWeightedRandom(pool);
     const newCard = createDeckCard(pick);
     newCard.locked = currentCard.locked;
@@ -608,19 +790,14 @@
     state.activeMenuId = null;
     state.swapsMade = (state.swapsMade || 0) + 1;
 
-    const unlocked = [];
-    unlockBadge('card_alchemist', unlocked);
-
+    unlockBadge('card_alchemist');
     saveState();
     AUDIO.cardSwap();
     showToast(
-      relaxedEnergy
-        ? `🎲 Swapped to: ${pick.name} (steady-energy fallback)`
-        : `🎲 Swapped to: ${pick.name}`
+      relaxedEnergy ? `Swapped to: ${pick.name} (steady fallback)` : `Swapped to: ${pick.name}`
     );
     renderAll();
 
-    // If runner is open and we swapped the active card, refresh runner seamlessly
     if (runner.open && runner.cardIndex === idx) {
       stopPacer(false);
       runner.currentSet = 1;
@@ -630,11 +807,11 @@
   }
 
   /* ------------------------------------------------------------------------
-     SESSION COMPLETION & REWARDS
+     SESSION COMPLETION & CELEBRATION
      ------------------------------------------------------------------------ */
   function completeCurrentDeck(options = {}) {
     if (!state.deck.length) {
-      showToast('Add at least one movement card first!');
+      showToast('Add at least one movement card first.');
       return;
     }
     const earlyStop = !!options.earlyStop;
@@ -642,7 +819,6 @@
       .map((c) => getExerciseById(c.exerciseId)?.bucket)
       .filter(Boolean);
 
-    // XP formula: generous even for 1-move snacks! Stopping early STILL awards full XP + wisdom bonus!
     const baseXp = 25 + state.deck.length * 15 + (earlyStop ? 15 : 0);
     const oldRank = getCurrentRank().rank.level;
     state.xp += baseXp;
@@ -672,9 +848,7 @@
     if (buckets.includes('proprioception')) unlockBadge('kinesphere_mapper', newlyUnlocked);
 
     const rolling7 = getRolling7History();
-    if (rolling7.length >= state.weeklyFloor) {
-      unlockBadge('floor_keeper', newlyUnlocked);
-    }
+    if (rolling7.length >= state.weeklyFloor) unlockBadge('floor_keeper', newlyUnlocked);
 
     const bucketCounts = getBucketCounts7Days();
     const activeBuckets = Object.values(bucketCounts).filter((v) => v > 0).length;
@@ -690,82 +864,119 @@
     openCompleteModal({ baseXp, earlyStop, newlyUnlocked, leveledUp, newRank, buckets });
   }
 
-  function getLowestBucket() {
-    const counts = getBucketCounts7Days();
-    const keys = Object.keys(DATA.BUCKETS);
-    keys.sort((a, b) => counts[a] / DATA.BUCKETS[a].weeklyTarget - counts[b] / DATA.BUCKETS[b].weeklyTarget);
-    return DATA.BUCKETS[keys[0]];
-  }
-
   function openCompleteModal(info) {
     const modal = document.getElementById('completeModal');
-    document.getElementById('completeEmblem').textContent = info.earlyStop ? '🧠' : info.leveledUp ? info.newRank.icon : '✦';
+    if (!modal) return;
+    document.getElementById('completeEmblem').textContent = info.newRank.icon || 'I';
     document.getElementById('completeHeading').textContent = info.leveledUp
-      ? `Rank Up: ${info.newRank.title}!`
+      ? `Rank Up: ${info.newRank.title}`
       : info.earlyStop
-      ? 'Smart Stop — Full Quest Banked!'
-      : 'Quest Banked!';
+      ? 'Smart Stop — Full Quest Banked'
+      : 'Quest Banked';
     document.getElementById('completeSubtitle').textContent = info.earlyStop
-      ? 'Listening before fatigue protects hypermobile connective tissue. That is mastery!'
-      : 'You built joint stability without draining your energy tank.';
+      ? 'Listening before fatigue protects hypermobile connective tissue. Full credit awarded.'
+      : 'Joint armor reinforced without draining your battery.';
 
-    const rewardsEl = document.getElementById('completeRewards');
     const uniqueBuckets = Array.from(new Set(info.buckets));
-    rewardsEl.innerHTML =
+    document.getElementById('completeRewards').innerHTML =
       `<span class="reward-pill">+${info.baseXp} Tensegrity XP</span>` +
       uniqueBuckets
-        .map((b) => `<span class="reward-pill">${DATA.BUCKETS[b].icon} ${DATA.BUCKETS[b].name} +1</span>`)
+        .map((b) => `<span class="reward-pill">${escapeHtml(DATA.BUCKETS[b].name)} +1</span>`)
         .join('');
 
     const badgesEl = document.getElementById('completeNewBadges');
     if (info.newlyUnlocked.length) {
-      badgesEl.classList.remove('hidden');
+      badgesEl.hidden = false;
       badgesEl.innerHTML =
-        `<strong>🏅 Badge Unlocked:</strong> ` +
-        info.newlyUnlocked.map((b) => `${b.icon} ${escapeHtml(b.name)}`).join(' · ');
+        `<strong>Badge Unlocked:</strong> ` +
+        info.newlyUnlocked.map((b) => `${escapeHtml(b.icon)} · ${escapeHtml(b.name)}`).join(', ');
     } else {
-      badgesEl.classList.add('hidden');
+      badgesEl.hidden = true;
     }
 
     const nextBucket = getLowestBucket();
     const r7Count = getRolling7History().length;
     const goalTxt =
       r7Count >= state.weeklyFloor
-        ? `Weekly Goal Met (${r7Count}/${state.weeklyFloor}) ✓`
-        : `Weekly Goal: ${r7Count} of ${state.weeklyFloor} done`;
+        ? `Weekly Floor Met (${r7Count}/${state.weeklyFloor})`
+        : `Weekly Floor: ${r7Count} of ${state.weeklyFloor} done`;
     document.getElementById('completeNextStep').innerHTML =
-      `<strong>${goalTxt}</strong> · Next time you have 5 minutes, try <strong>${nextBucket.icon} ${nextBucket.name}</strong>.`;
+      `<strong>${goalTxt}</strong> &middot; Next time you have 5 minutes, try <strong>${escapeHtml(nextBucket.name)}</strong>.`;
 
     const select = document.getElementById('completePresetSelect');
     select.innerHTML =
       `<option value="">Skip for now</option>` +
       DATA.PRESET_STATIONS.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
 
-    modal.classList.remove('hidden');
+    modal.hidden = false;
+  }
+
+  function closeCompleteModal() {
+    const modal = document.getElementById('completeModal');
+    const select = document.getElementById('completePresetSelect');
+    if (select && select.value) {
+      state.presetStation = select.value;
+      state.xp += 10;
+      unlockBadge('preset_pro');
+      saveState();
+      showToast('Ready Station saved (+10 XP).');
+      renderAll();
+    }
+    if (modal) modal.hidden = true;
   }
 
   /* ------------------------------------------------------------------------
-     GUIDED SESSION RUNNER & VISUAL/AUDIO TEMPO + BREATH PACER
+     GUIDED SESSION RUNNER & WALL-CLOCK DATE.NOW() TEMPO / BREATH PACER
      ------------------------------------------------------------------------ */
   function openRunner() {
     state.deck = state.deck.filter((c) => !!getExerciseById(c.exerciseId));
     if (!state.deck.length) {
-      showToast('Deal or add a movement card first!');
+      showToast('Deal or add a movement card first.');
       return;
     }
+    closePopovers();
+    closeDrawer();
     runner.open = true;
     runner.cardIndex = 0;
     runner.currentSet = 1;
     runner.sideIndex = 0;
     stopPacer(false);
-    document.getElementById('runnerModal').classList.remove('hidden');
+    document.getElementById('runnerModal').hidden = false;
     renderRunner();
   }
 
   function closeRunner() {
-    stopPacer();
+    stopPacer(false);
+    stopRunnerDemo();
     runner.open = false;
-    document.getElementById('runnerModal').classList.add('hidden');
+    const modal = document.getElementById('runnerModal');
+    if (modal) modal.hidden = true;
+  }
+
+  function syncRunnerVisualMode() {
+    const orb = document.getElementById('pacerOrb');
+    const demoWrap = document.getElementById('runnerDemoWrap');
+    const canvas = document.getElementById('runnerDiagramCanvas');
+    document.querySelectorAll('#runnerViewToggle [data-rview]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.rview === runnerView);
+    });
+    const showDemo = runnerView === 'demo';
+    if (orb) orb.hidden = showDemo;
+    if (demoWrap) demoWrap.hidden = !showDemo;
+
+    stopRunnerDemo();
+    if (showDemo && runner.open && canvas && DIAGRAMS) {
+      const item = getActiveRunnerCard();
+      if (item) {
+        runnerDemoCtrl = DIAGRAMS.createController(canvas, item.ex, { autoplay: true });
+      }
+    }
+  }
+
+  function updateCompactPacerStatus(phaseText, countText, subText) {
+    const el = document.getElementById('runnerCompactStatus');
+    if (!el) return;
+    el.textContent = `${phaseText} · ${countText}${subText ? ' · ' + subText : ''}`;
   }
 
   function getActiveRunnerCard() {
@@ -783,7 +994,6 @@
     const sideLabels = getSideLabels(ex);
     const totalSides = Math.max(1, sideLabels.length);
 
-    // Dots
     document.getElementById('runnerDots').innerHTML = state.deck
       .map((_, i) => {
         const cls = i < runner.cardIndex ? 'done' : i === runner.cardIndex ? 'current' : '';
@@ -792,28 +1002,24 @@
       .join('');
 
     document.getElementById('runnerMetaBadges').innerHTML = `
-      <span class="pill" style="background:${bucket.color}22;color:${bucket.color}">${bucket.icon} ${bucket.name}</span>
-      <span class="pill pill-chain">${DATA.CHAIN_LABELS[ex.chainType] || ex.chainType}</span>
-      <span class="pill pill-posture">${capitalize(ex.posture || 'standing')}</span>
+      <span class="mc-bucket" style="--bcol:${bucket.color}">${escapeHtml(bucket.name)}</span>
+      <span class="deck-meta-pill">${escapeHtml(DATA.CHAIN_LABELS[ex.chainType] || ex.chainType)}</span>
+      <span class="deck-meta-pill">${escapeHtml(capitalize(ex.posture || 'standing'))}</span>
     `;
 
-    // Joint Guard safety warning inside Runner if a flagged joint is ever loaded
     const warnEl = document.getElementById('runnerJointWarning');
-    if (warnEl) {
-      const conflicts = (ex.jointLoad || []).filter((j) => state.flaggedJoints.includes(j));
-      if (conflicts.length) {
-        const names = conflicts
-          .map((id) => DATA.JOINTS.find((j) => j.id === id)?.label || id)
-          .join(', ');
-        warnEl.textContent = `⚠️ Joint Guard Alert: this move loads your flagged ${names}. Tap "🎲 Swap Move" above for a safer alternative.`;
-        warnEl.classList.remove('hidden');
-      } else {
-        warnEl.classList.add('hidden');
-      }
+    const conflicts = (ex.jointLoad || []).filter((j) => state.flaggedJoints.includes(j));
+    if (conflicts.length) {
+      const names = conflicts
+        .map((id) => DATA.JOINTS.find((j) => j.id === id)?.label || id)
+        .join(', ');
+      warnEl.textContent = `Joint Guard Alert: this move loads your flagged ${names}. Tap Swap Move above for a gentler alternative.`;
+      warnEl.hidden = false;
+    } else {
+      warnEl.hidden = true;
     }
 
     document.getElementById('runnerMoveName').textContent = ex.name;
-
     const sideText =
       sideLabels.length > 0
         ? ` · ${sideLabels[runner.sideIndex] || `Side ${runner.sideIndex + 1}`} (${runner.sideIndex + 1}/${totalSides})`
@@ -821,10 +1027,10 @@
     document.getElementById('runnerSetPill').textContent =
       `Card ${runner.cardIndex + 1}/${state.deck.length} · Set ${runner.currentSet} of ${card.sets}${sideText} · ${formatCardDose(card, ex)}`;
 
-    document.getElementById('runnerFormCue').textContent = ex.cues;
-    document.getElementById('runnerBreathCue').textContent = ex.breathCue;
+    document.getElementById('runnerFormCue').textContent = ex.cues || '';
+    document.getElementById('runnerBreathCue').textContent = ex.breathCue || '';
     document.getElementById('runnerTensegrityTip').textContent = ex.tensegrityTip
-      ? `✨ Tensegrity Note: ${ex.tensegrityTip}`
+      ? `Tensegrity Note: ${ex.tensegrityTip}`
       : '';
 
     const isLastCard = runner.cardIndex === state.deck.length - 1;
@@ -833,45 +1039,58 @@
 
     const nextBtn = document.getElementById('btnRunnerNext');
     if (isLastCard && isLastSet) {
-      nextBtn.textContent = 'Finish & Bank Quest ✦';
+      nextBtn.textContent = 'Finish & Bank Quest';
     } else if (!isLastSide) {
       const nextSideName = sideLabels[runner.sideIndex + 1] || `Side ${runner.sideIndex + 2}`;
-      nextBtn.textContent = `Switch to ${nextSideName} →`;
+      nextBtn.textContent = `Switch to ${nextSideName}`;
     } else if (runner.currentSet < card.sets) {
-      nextBtn.textContent = `Next Set (${runner.currentSet + 1}/${card.sets}) →`;
+      nextBtn.textContent = `Next Set (${runner.currentSet + 1}/${card.sets})`;
     } else {
-      nextBtn.textContent = 'Next Card →';
+      nextBtn.textContent = 'Next Card';
     }
 
     document.getElementById('btnRunnerPrev').disabled =
       runner.cardIndex === 0 && runner.currentSet === 1 && runner.sideIndex === 0;
 
-    document.getElementById('btnPacerSound').textContent = state.soundEnabled ? '🔔 Chimes On' : '🔕 Muted';
+    document.getElementById('btnPacerSound').textContent = state.soundEnabled ? 'Chimes On' : 'Chimes Off';
     resetPacerVisual();
+    syncRunnerVisualMode();
   }
 
   function buildPhasesForExercise(ex) {
     if (ex.pacerMode === 'breath') {
-      const t = ex.tempo || { inhale: 4, hold: 1, exhale: 7, labels: ['360° Inhale', 'Buoyant Pause', 'Long Vagal Exhale'] };
+      const t = ex.tempo || {
+        inhale: 4,
+        hold: 1,
+        exhale: 7,
+        labels: ['360° Inhale', 'Buoyant Pause', 'Long Vagal Exhale']
+      };
+      const labels = t.labels || ['360° Inhale', 'Buoyant Pause', 'Long Vagal Exhale'];
       return [
-        { key: 'inhale', label: t.labels[0] || 'Inhale 360°', sec: t.inhale || 4, orb: 'expand' },
-        { key: 'hold', label: t.labels[1] || 'Soft Pause', sec: t.hold || 1, orb: 'hold-glow' },
-        { key: 'exhale', label: t.labels[2] || 'Long Exhale', sec: t.exhale || 7, orb: 'contract' }
+        { key: 'inhale', label: labels[0] || 'Inhale 360°', sec: t.inhale || 4, orb: 'expand' },
+        { key: 'hold', label: labels[1] || 'Soft Pause', sec: t.hold || 0, orb: 'hold-glow' },
+        { key: 'exhale', label: labels[2] || 'Long Exhale', sec: t.exhale || 7, orb: 'contract' }
       ].filter((p) => p.sec > 0);
     }
     if (ex.pacerMode === 'tempo') {
-      const t = ex.tempo || { up: 2, hold: 1, down: 3, labels: ['Lift / Press', 'Control Pause', 'Slow Lower'] };
+      const t = ex.tempo || {
+        up: 2,
+        hold: 1,
+        down: 3,
+        labels: ['Lift / Press', 'Control Pause', 'Slow Lower']
+      };
+      const labels = t.labels || ['Lift / Press', 'Control Pause', 'Slow Lower'];
       if (ex.phaseOrder === 'down-hold-up') {
         return [
-          { key: 'down', label: t.labels[0] || 'Slow Lower', sec: t.down || 3, orb: 'contract' },
-          { key: 'hold', label: t.labels[1] || 'Pause Soft', sec: t.hold || 1, orb: 'hold-glow' },
-          { key: 'up', label: t.labels[2] || 'Rise Soft-Knee', sec: t.up || 2, orb: 'expand' }
+          { key: 'down', label: labels[0] || 'Slow Lower', sec: t.down || 3, orb: 'contract' },
+          { key: 'hold', label: labels[1] || 'Pause Soft', sec: t.hold || 0, orb: 'hold-glow' },
+          { key: 'up', label: labels[2] || 'Rise Soft-Knee', sec: t.up || 2, orb: 'expand' }
         ].filter((p) => p.sec > 0);
       }
       return [
-        { key: 'up', label: t.labels[0] || 'Move Smoothly', sec: t.up || 2, orb: 'expand' },
-        { key: 'hold', label: t.labels[1] || 'Pause Soft', sec: t.hold || 1, orb: 'hold-glow' },
-        { key: 'down', label: t.labels[2] || 'Slow Lower', sec: t.down || 3, orb: 'contract' }
+        { key: 'up', label: labels[0] || 'Move Smoothly', sec: t.up || 2, orb: 'expand' },
+        { key: 'hold', label: labels[1] || 'Pause Soft', sec: t.hold || 0, orb: 'hold-glow' },
+        { key: 'down', label: labels[2] || 'Slow Lower', sec: t.down || 3, orb: 'contract' }
       ].filter((p) => p.sec > 0);
     }
     return [];
@@ -883,10 +1102,14 @@
     if (!item) return;
     const { card, ex } = item;
     const orb = document.getElementById('pacerOrb');
-    orb.style.transitionDuration = '';
-    orb.className = 'pacer-orb';
+    orb.className = 'pacer-ring';
+
     runner.phaseIdx = 0;
-    runner.phaseRemaining = 0;
+    runner.phaseRemainingMs = 0;
+    runner.phaseEndAt = 0;
+    runner.lastDisplayedSec = -1;
+    runner.breatheToggle = true;
+    runner.lastBreatheStep = 0;
 
     const labelEl = document.getElementById('pacerPhaseLabel');
     const countEl = document.getElementById('pacerCount');
@@ -894,7 +1117,7 @@
 
     if (ex.pacerMode === 'hold' || ex.pacerMode === 'flow') {
       const sec = card.holdSec || ex.holdSec || 25;
-      runner.holdRemaining = sec;
+      runner.holdRemainingMs = sec * 1000;
       labelEl.textContent = ex.pacerMode === 'flow' ? 'Guided Flow' : 'Isometric Hold';
       countEl.textContent = `${sec}s`;
       subEl.textContent = 'Tap Start Pacer';
@@ -914,18 +1137,32 @@
           : `${t.up || 2}-${t.hold || 1}-${t.down || 3}`;
       subEl.textContent = `${card.reps || ex.reps || 8} controlled reps`;
     }
-    document.getElementById('btnPacerPlay').textContent = '▶ Start Pacer';
+    updateCompactPacerStatus(labelEl.textContent, countEl.textContent, subEl.textContent);
+    document.getElementById('btnPacerPlay').textContent = 'Start Pacer';
   }
 
   function stopPacer(isPause = false) {
+    if (runner.running && isPause) {
+      const now = Date.now();
+      if (runner.holdEndAt > 0) {
+        runner.holdRemainingMs = Math.max(0, runner.holdEndAt - now);
+      }
+      if (runner.phaseEndAt > 0) {
+        runner.phaseRemainingMs = Math.max(0, runner.phaseEndAt - now);
+      }
+    }
     if (runner.timerId) {
       clearInterval(runner.timerId);
       runner.timerId = null;
     }
     runner.running = false;
+    runner.holdEndAt = 0;
+    runner.phaseEndAt = 0;
+    releaseWakeLock();
+
     const playBtn = document.getElementById('btnPacerPlay');
     if (playBtn) {
-      playBtn.textContent = isPause ? '▶ Resume Pacer' : '▶ Start Pacer';
+      playBtn.textContent = isPause ? 'Resume Pacer' : 'Start Pacer';
     }
   }
 
@@ -939,108 +1176,146 @@
     const { card, ex } = item;
     const sideLabels = getSideLabels(ex);
     const hasMoreSides = sideLabels.length > 0 && runner.sideIndex < sideLabels.length - 1;
-    const doneTitle = hasMoreSides
-      ? `${sideLabels[runner.sideIndex]} Done!`
-      : 'Set Complete!';
+    const doneTitle = hasMoreSides ? `${sideLabels[runner.sideIndex]} Done` : 'Set Complete';
     const doneSub = hasMoreSides
-      ? `Tap Switch to ${sideLabels[runner.sideIndex + 1]} →`
+      ? `Tap Switch to ${sideLabels[runner.sideIndex + 1]}`
       : 'Rest 45–60s or continue';
 
     runner.running = true;
-    document.getElementById('btnPacerPlay').textContent = '⏸ Pause Pacer';
+    document.getElementById('btnPacerPlay').textContent = 'Pause Pacer';
+    requestWakeLock();
 
     const orb = document.getElementById('pacerOrb');
     const labelEl = document.getElementById('pacerPhaseLabel');
     const countEl = document.getElementById('pacerCount');
     const subEl = document.getElementById('pacerSub');
 
+    // Mode A: Isometric Hold or Guided Flow (Wall-Clock Date.now() + 200ms Heartbeat)
     if (ex.pacerMode === 'hold' || ex.pacerMode === 'flow') {
-      if (runner.holdRemaining <= 0) {
-        runner.holdRemaining = card.holdSec || ex.holdSec || 25;
+      const totalSec = card.holdSec || ex.holdSec || 25;
+      if (runner.holdRemainingMs <= 0) {
+        runner.holdRemainingMs = totalSec * 1000;
       }
+      runner.holdEndAt = Date.now() + runner.holdRemainingMs;
+      runner.lastDisplayedSec = Math.ceil(runner.holdRemainingMs / 1000);
+      runner.lastBreatheStep = Math.floor(runner.lastDisplayedSec / 4);
       AUDIO.phase('up');
-      let breatheToggle = true;
-      const updateHoldUI = () => {
+
+      const updateHoldUI = (sec) => {
         labelEl.textContent = ex.pacerMode === 'flow' ? 'Move With Breath' : 'Hold Soft & Steady';
-        countEl.textContent = `${runner.holdRemaining}s`;
+        countEl.textContent = `${sec}s`;
         subEl.textContent = 'Stop early if form wobbles';
-        orb.style.transitionDuration = '3.5s';
-        orb.className = 'pacer-orb ' + (breatheToggle ? 'expand' : 'hold-glow');
+        orb.className = 'pacer-ring ' + (runner.breatheToggle ? 'expand' : 'hold-glow');
+        updateCompactPacerStatus(labelEl.textContent, `${sec}s`, '');
       };
-      updateHoldUI();
+      updateHoldUI(runner.lastDisplayedSec);
+
       runner.timerId = setInterval(() => {
-        runner.holdRemaining -= 1;
-        if (runner.holdRemaining % 4 === 0) breatheToggle = !breatheToggle;
-        if (runner.holdRemaining <= 0) {
+        const remMs = Math.max(0, runner.holdEndAt - Date.now());
+        runner.holdRemainingMs = remMs;
+        const sec = Math.ceil(remMs / 1000);
+
+        if (remMs <= 0) {
           stopPacer(false);
-          orb.style.transitionDuration = '';
-          orb.className = 'pacer-orb';
+          runner.holdRemainingMs = 0;
+          orb.className = 'pacer-ring';
           labelEl.textContent = doneTitle;
-          countEl.textContent = '✓';
+          countEl.textContent = 'Done';
           subEl.textContent = doneSub;
+          updateCompactPacerStatus(doneTitle, 'Done', doneSub);
           AUDIO.setDone();
-        } else {
-          if (runner.holdRemaining <= 3) AUDIO.tick(false);
-          updateHoldUI();
+          return;
         }
-      }, 1000);
+
+        if (sec !== runner.lastDisplayedSec) {
+          runner.lastDisplayedSec = sec;
+          const step = Math.floor(sec / 4);
+          if (step !== runner.lastBreatheStep) {
+            runner.lastBreatheStep = step;
+            runner.breatheToggle = !runner.breatheToggle;
+          }
+          if (sec <= 3) AUDIO.tick(false);
+          updateHoldUI(sec);
+        }
+      }, 200);
       return;
     }
 
-    // Tempo or Breath multi-phase pacer (preserves current phase when resuming from Pause!)
+    // Mode B: Slow Tempo or 360° Vagal Breath (Wall-Clock Date.now() + 200ms Heartbeat)
     const phases = buildPhasesForExercise(ex);
     const totalReps = card.reps || ex.reps || 8;
-    const isFreshStart = runner.phaseRemaining <= 0 || runner.repCount > totalReps;
+    const isFreshStart = runner.phaseRemainingMs <= 0 || runner.repCount > totalReps;
     if (isFreshStart) {
       if (runner.repCount > totalReps) runner.repCount = 1;
       runner.phaseIdx = 0;
-      runner.phaseRemaining = phases[0].sec;
+      runner.phaseRemainingMs = phases[0].sec * 1000;
     }
+    runner.phaseEndAt = Date.now() + runner.phaseRemainingMs;
+    runner.lastDisplayedSec = Math.ceil(runner.phaseRemainingMs / 1000);
 
-    const applyPhaseUI = (isPhaseStart = false) => {
+    const applyPhaseUI = (sec) => {
       const p = phases[runner.phaseIdx];
       labelEl.textContent = p.label;
-      countEl.textContent = `${runner.phaseRemaining}`;
+      countEl.textContent = `${sec}`;
       subEl.textContent =
         ex.pacerMode === 'breath'
           ? `Breath ${runner.repCount} of ${totalReps}`
           : `Rep ${runner.repCount} of ${totalReps}`;
-      if (isPhaseStart) {
-        orb.style.transitionDuration = `${Math.max(0.6, runner.phaseRemaining)}s`;
-      }
-      orb.className = 'pacer-orb ' + p.orb;
+      orb.className = 'pacer-ring ' + p.orb;
+      updateCompactPacerStatus(p.label, `${sec}s`, subEl.textContent);
     };
 
     AUDIO.phase(phases[runner.phaseIdx].key);
-    applyPhaseUI(true);
+    applyPhaseUI(runner.lastDisplayedSec);
 
     runner.timerId = setInterval(() => {
-      runner.phaseRemaining -= 1;
-      if (runner.phaseRemaining <= 0) {
-        runner.phaseIdx += 1;
-        if (runner.phaseIdx >= phases.length) {
-          runner.phaseIdx = 0;
-          runner.repCount += 1;
-          if (runner.repCount > totalReps) {
-            stopPacer(false);
-            runner.phaseRemaining = 0;
-            orb.style.transitionDuration = '';
-            orb.className = 'pacer-orb';
-            labelEl.textContent = doneTitle;
-            countEl.textContent = '✓';
-            subEl.textContent = doneSub;
-            AUDIO.setDone();
-            return;
+      const now = Date.now();
+      let remMs = runner.phaseEndAt - now;
+
+      // Handle phase transitions accurately even after background tab sleep
+      if (remMs <= 0) {
+        let overshotMs = -remMs;
+        while (overshotMs >= 0) {
+          runner.phaseIdx += 1;
+          if (runner.phaseIdx >= phases.length) {
+            runner.phaseIdx = 0;
+            runner.repCount += 1;
+            if (runner.repCount > totalReps) {
+              stopPacer(false);
+              runner.phaseRemainingMs = 0;
+              orb.className = 'pacer-ring';
+              labelEl.textContent = doneTitle;
+              countEl.textContent = 'Done';
+              subEl.textContent = doneSub;
+              updateCompactPacerStatus(doneTitle, 'Done', doneSub);
+              AUDIO.setDone();
+              return;
+            }
           }
+          const nextPhaseMs = phases[runner.phaseIdx].sec * 1000;
+          if (overshotMs < nextPhaseMs) {
+            remMs = nextPhaseMs - overshotMs;
+            runner.phaseEndAt = now + remMs;
+            break;
+          }
+          overshotMs -= nextPhaseMs;
         }
-        runner.phaseRemaining = phases[runner.phaseIdx].sec;
+        runner.phaseRemainingMs = remMs;
+        const sec = Math.max(1, Math.ceil(remMs / 1000));
+        runner.lastDisplayedSec = sec;
         AUDIO.phase(phases[runner.phaseIdx].key);
-        applyPhaseUI(true);
-      } else {
-        AUDIO.tick(true);
-        applyPhaseUI(false);
+        applyPhaseUI(sec);
+        return;
       }
-    }, 1000);
+
+      runner.phaseRemainingMs = remMs;
+      const sec = Math.max(1, Math.ceil(remMs / 1000));
+      if (sec !== runner.lastDisplayedSec) {
+        runner.lastDisplayedSec = sec;
+        AUDIO.tick(true);
+        applyPhaseUI(sec);
+      }
+    }, 200);
   }
 
   function advanceRunner() {
@@ -1056,7 +1331,6 @@
       renderRunner();
       return;
     }
-
     if (runner.currentSet < card.sets) {
       runner.currentSet += 1;
       runner.sideIndex = 0;
@@ -1064,7 +1338,6 @@
       renderRunner();
       return;
     }
-
     if (runner.cardIndex < state.deck.length - 1) {
       runner.cardIndex += 1;
       runner.currentSet = 1;
@@ -1073,7 +1346,6 @@
       renderRunner();
       return;
     }
-
     completeCurrentDeck({ earlyStop: false });
   }
 
@@ -1097,738 +1369,1046 @@
   }
 
   /* ------------------------------------------------------------------------
-     RENDERERS
+     POPOVERS & DRAWER CONTROLS
      ------------------------------------------------------------------------ */
-  function renderAll() {
-    applyThemeAndAudio();
-    renderHeader();
-    renderQuestView();
-    renderArmorView();
-    renderCodexView();
-  }
-
-  function applyThemeAndAudio() {
-    document.documentElement.setAttribute('data-theme', state.theme || 'studio');
-    document.getElementById('btnThemeToggle').textContent = state.theme === 'hearth' ? '☀️' : '🌙';
-    AUDIO.setEnabled(state.soundEnabled);
-    document.getElementById('btnSoundToggle').textContent = state.soundEnabled ? '🔊' : '🔇';
-  }
-
-  function renderHeader() {
-    const { rank } = getCurrentRank();
-    document.getElementById('headerRankText').textContent = `Lv. ${rank.level} ${rank.title}`;
-    document.getElementById('headerXpText').textContent = `${state.xp} XP`;
-
-    const r7Count = getRolling7History().length;
-    const floorMet = r7Count >= state.weeklyFloor;
-    const pill = document.getElementById('headerFloorPill');
-    pill.classList.toggle('met', floorMet);
-    document.getElementById('headerFloorText').textContent = floorMet
-      ? `Goal Met: ${r7Count}/${state.weeklyFloor} ✓`
-      : `Goal: ${r7Count}/${state.weeklyFloor}`;
-  }
-
-  function renderQuestView() {
-    // Mission hero & weekly goal strip
-    const r7Count = getRolling7History().length;
-    const goalPct = Math.min(100, Math.round((r7Count / Math.max(1, state.weeklyFloor)) * 100));
-    const nextB = getLowestBucket();
-
-    const estMin = estimateDeckMinutes();
-    document.getElementById('missionHeading').textContent =
-      state.deck.length === 1
-        ? `Today’s ${estMin}-Min Spark: 1 Controlled Move`
-        : `Today’s ${estMin}-Min Quest (${state.deck.length} Cards Ready)`;
-    document.getElementById('missionGoalLabel').textContent =
-      r7Count >= state.weeklyFloor
-        ? `Weekly Goal Met: ${r7Count} of ${state.weeklyFloor} ✓`
-        : `Weekly Goal: ${r7Count} of ${state.weeklyFloor} sessions`;
-    document.getElementById('missionGoalFill').style.width = `${goalPct}%`;
-    document.getElementById('missionNextFocus').textContent = `Next focus: ${nextB.icon} ${nextB.name}`;
-    document.getElementById('btnStartSession').textContent = `▶ Start ~${estMin}-Min Session`;
-
-    // Compact summary pills
-    const spaceObj = DATA.SPACES[state.space];
-    const energyLabel = state.energy === 'low' ? '🌿 Low / Floor' : state.energy === 'playful' ? '✨ Playful' : '⚖️ Steady';
-    const jointPill = state.flaggedJoints.length
-      ? `<button type="button" class="summary-pill summary-pill-btn warn" data-open-joint-guard="1">🛡️ Guarding ${state.flaggedJoints.length} joint${state.flaggedJoints.length === 1 ? '' : 's'}</button>`
-      : `<button type="button" class="summary-pill summary-pill-btn" data-open-joint-guard="1">🛡️ All Joints Clear</button>`;
-    document.getElementById('settingsSummaryPills').innerHTML = `
-      <span class="summary-pill">${spaceObj.icon} ${spaceObj.shortLabel}</span>
-      <span class="summary-pill">${energyLabel}</span>
-      <span class="summary-pill">⏱ ~${estMin} min</span>
-      ${jointPill}
-    `;
-    const quickJgBtn = document.getElementById('btnQuickJointGuard');
-    if (quickJgBtn) {
-      quickJgBtn.textContent = state.flaggedJoints.length
-        ? `🛡️ Joint Guard (${state.flaggedJoints.length})`
-        : '🛡️ Joint Guard';
-      quickJgBtn.classList.toggle('jg-active', state.flaggedJoints.length > 0);
+  function openPopover(which) {
+    if (activePopover === which) {
+      closePopovers();
+      return;
     }
+    closeDrawer();
+    activePopover = which;
+    const sessionPop = document.getElementById('sessionPopover');
+    const guardPop = document.getElementById('jointGuardPopover');
+    const backdrop = document.getElementById('popoverBackdrop');
+    const sessionBtn = document.getElementById('sessionPopoverBtn');
+    const guardBtn = document.getElementById('jointGuardPopoverBtn');
 
-    // Pre-set banner
-    const banner = document.getElementById('presetBanner');
+    sessionPop.hidden = which !== 'session';
+    guardPop.hidden = which !== 'guard';
+    backdrop.hidden = false;
+    sessionBtn.setAttribute('aria-expanded', which === 'session' ? 'true' : 'false');
+    guardBtn.setAttribute('aria-expanded', which === 'guard' ? 'true' : 'false');
+  }
+
+  function closePopovers() {
+    activePopover = null;
+    const sessionPop = document.getElementById('sessionPopover');
+    const guardPop = document.getElementById('jointGuardPopover');
+    const backdrop = document.getElementById('popoverBackdrop');
+    const sessionBtn = document.getElementById('sessionPopoverBtn');
+    const guardBtn = document.getElementById('jointGuardPopoverBtn');
+    if (sessionPop) sessionPop.hidden = true;
+    if (guardPop) guardPop.hidden = true;
+    if (backdrop) backdrop.hidden = true;
+    if (sessionBtn) sessionBtn.setAttribute('aria-expanded', 'false');
+    if (guardBtn) guardBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function openDrawer(tabName) {
+    closePopovers();
+    if (tabName) activeDrawerTab = tabName;
+    document.getElementById('drawerBackdrop').hidden = false;
+    document.getElementById('studioDrawer').hidden = false;
+    renderDrawerTabs();
+    renderArmorPane();
+    renderCodex();
+  }
+
+  function closeDrawer() {
+    const backdrop = document.getElementById('drawerBackdrop');
+    const drawer = document.getElementById('studioDrawer');
+    if (backdrop) backdrop.hidden = true;
+    if (drawer) drawer.hidden = true;
+  }
+
+  function renderDrawerTabs() {
+    document.querySelectorAll('.drawer-tab').forEach((btn) => {
+      const isAct = btn.dataset.dtab === activeDrawerTab;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    });
+    document.getElementById('drawerPaneArmor').hidden = activeDrawerTab !== 'armor';
+    document.getElementById('drawerPaneCodex').hidden = activeDrawerTab !== 'codex';
+    document.getElementById('drawerPaneGuide').hidden = activeDrawerTab !== 'guide';
+  }
+
+  /* ------------------------------------------------------------------------
+     RENDERERS (STRICTLY <= 3 FOCUS ZONES, ZERO OS EMOJIS)
+     ------------------------------------------------------------------------ */
+  function applyTheme() {
+    document.body.setAttribute('data-theme', state.theme === 'light' ? 'light' : 'dark');
+    document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.themeChoice === state.theme);
+    });
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', state.theme === 'light' ? '#f5f0e6' : '#0b0c10');
+  }
+
+  function renderWelcomeGate() {
+    const gate = document.getElementById('welcomeGate');
+    if (!gate) return;
+    gate.hidden = !!state.welcomeSeen;
+    document.querySelectorAll('[data-wenergy]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.wenergy === welcomeEnergyChoice);
+    });
+  }
+
+  function renderTopRail() {
+    const spaceShort = DATA.SPACES[state.space]?.shortLabel || 'Zero-Gear';
+    document.getElementById('sessionTriggerLabel').textContent =
+      `${spaceShort} · ${energyLabel(state.energy)} · ${state.duration}m`;
+
+    const guardBtn = document.getElementById('jointGuardPopoverBtn');
+    const guardText = document.getElementById('jointGuardBtnText');
+    const count = state.flaggedJoints.length;
+    guardBtn.classList.toggle('guard-active', count > 0);
+    guardText.textContent = count > 0 ? `Guard (${count})` : 'Joint Guard';
+
+    const r7 = getRolling7History().length;
+    const goalBtn = document.getElementById('goalPillBtn');
+    goalBtn.classList.toggle('goal-met', r7 >= state.weeklyFloor);
+    document.getElementById('headerFloorText').textContent = `Goal ${r7}/${state.weeklyFloor}`;
+  }
+
+  function renderStageDeck() {
+    // Ready Station strip
+    const presetBanner = document.getElementById('presetBanner');
     if (state.presetStation) {
-      banner.classList.remove('hidden');
+      presetBanner.hidden = false;
       document.getElementById('presetBannerLabel').textContent = state.presetStation;
     } else {
-      banner.classList.add('hidden');
+      presetBanner.hidden = true;
     }
 
-    // Space / Energy / Duration segmented controls
-    document.querySelectorAll('#spaceSelector .seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.space === state.space);
-    });
-    document.getElementById('spaceHint').textContent = DATA.SPACES[state.space].desc;
+    const est = estimateDeckMinutes();
+    const cardCount = state.deck.length;
+    document.getElementById('deckEstimatePill').textContent =
+      `~${est} min · ${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`;
 
-    document.querySelectorAll('#energySelector .seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.energy === state.energy);
-    });
-    const energyHints = {
-      low: 'Floor & seated priority — gentle on low energy and low blood pressure.',
-      steady: 'Controlled CKC + proprioception — leaves you feeling more put together than before.',
-      playful: 'Full playground unlocked — heavier holds, carries & dynamic single-leg stability.'
-    };
-    document.getElementById('energyHint').textContent = energyHints[state.energy];
+    const guardPill = document.getElementById('guardActivePill');
+    if (state.flaggedJoints.length > 0) {
+      guardPill.hidden = false;
+      const names = state.flaggedJoints
+        .map((id) => DATA.JOINTS.find((j) => j.id === id)?.label || id)
+        .join(', ');
+      guardPill.textContent = `Protecting: ${names}`;
+    } else {
+      guardPill.hidden = true;
+    }
 
-    document.querySelectorAll('#durationSelector .seg-btn').forEach((btn) => {
-      btn.classList.toggle('active', Number(btn.dataset.duration) === Number(state.duration));
-    });
-
-    document.getElementById('focusBucketSelect').value = state.focusBucket;
-
-    // Joint Check-In Chips
-    const clearBtn = document.getElementById('btnClearJoints');
-    clearBtn.classList.toggle('hidden', state.flaggedJoints.length === 0);
-    document.getElementById('jointChips').innerHTML = DATA.JOINTS.map((j) => {
-      const flagged = state.flaggedJoints.includes(j.id);
-      return `<button class="chip ${flagged ? 'joint-flagged' : ''}" data-joint="${j.id}" title="${escapeHtml(j.note)}">
-        ${j.icon} ${j.label}${flagged ? ' · Guarded' : ''}
-      </button>`;
-    }).join('');
-
-    // 1-Tap Doorway Menus
-    document.getElementById('quickMenusStrip').innerHTML = DATA.QUICK_MENUS.map((m) => {
-      const isActive = state.activeMenuId === m.id;
-      return `<button class="menu-tile ${isActive ? 'active-menu' : ''}" data-menu-id="${m.id}">
-        <div class="menu-tile-top">
-          <span class="menu-tile-icon">${m.icon}</span>
-          <span class="menu-tile-tag">${m.duration} · ${m.tag}</span>
-        </div>
-        <div class="menu-tile-title">${escapeHtml(m.title)}</div>
-        <div class="menu-tile-sub">${escapeHtml(m.subtitle)}</div>
-      </button>`;
-    }).join('');
-
-    // Active Deck
     document.getElementById('deckTitle').textContent = state.deckTitle;
     document.getElementById('deckSubtitle').textContent = state.deckSubtitle;
 
+    const lowest = getLowestBucket();
+    document.getElementById('missionNextFocus').textContent = `Next focus: ${lowest.name}`;
+
     const grid = document.getElementById('activeDeckGrid');
-    if (!state.deck.length) {
-      grid.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;">
-        <p class="muted-text">No cards in your hand right now. Tap <strong>Deal Fresh Deck</strong> or pick a 1-Tap Doorway Menu above!</p>
-      </div>`;
+    grid.classList.toggle('single-card', cardCount === 1);
+
+    if (!cardCount) {
+      grid.innerHTML = `
+        <div class="move-card">
+          <h3 class="mc-title">Deck Empty</h3>
+          <p class="mc-cue">Tap Deal New below or tap + to add a specific movement card.</p>
+        </div>`;
       return;
     }
+
+    const lockSvg = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.6" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+    const removeSvg = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
     grid.innerHTML = state.deck
       .map((card) => {
         const ex = getExerciseById(card.exerciseId);
         if (!ex) return '';
-        const bucket = DATA.BUCKETS[ex.bucket];
-        const jointConflict = !fitsJoints(ex, state.flaggedJoints);
-        const spaceMismatch = !fitsSpace(ex, state.space);
-
-        const equipHtml = (ex.equipment || [])
-          .slice(0, 3)
-          .map((eq) => `<span class="equip-tag">${DATA.EQUIPMENT_LABELS[eq] || eq}</span>`)
-          .join('');
-
-        return `<article class="move-card ${card.locked ? 'locked' : ''} ${card.justSwapped ? 'just-swapped' : ''}" data-card-uid="${card.uid}">
-          <div class="card-ribbon" style="background:${bucket.color}"></div>
-          <div class="card-body">
-            <div class="card-top-badges">
-              <span class="pill" style="background:${bucket.color}20;color:${bucket.color}">${bucket.icon} ${bucket.name}</span>
-              <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                <span class="pill pill-chain">${DATA.CHAIN_LABELS[ex.chainType] || ex.chainType}</span>
-                <span class="pill pill-posture">${capitalize(ex.posture || 'standing')}</span>
+        const bucket = DATA.BUCKETS[ex.bucket] || DATA.BUCKETS.shoulders;
+        const dose = formatCardDose(card, ex);
+        const pacerTag = formatPacerTag(ex);
+        return `
+          <article class="move-card ${card.locked ? 'is-locked' : ''}" style="--bcol:${bucket.color}" data-card-uid="${card.uid}">
+            <div class="mc-top">
+              <span class="mc-bucket">${escapeHtml(bucket.name)}</span>
+              <span class="mc-chain">${escapeHtml(DATA.CHAIN_LABELS[ex.chainType] || ex.chainType)}</span>
+            </div>
+            <h2 class="mc-title">${escapeHtml(ex.name)}</h2>
+            <div class="mc-dose-row">
+              <span>${escapeHtml(dose)}</span>
+              <span class="mc-pacer-tag">&middot; ${escapeHtml(pacerTag)}</span>
+            </div>
+            <p class="mc-cue">${escapeHtml(ex.cues)}</p>
+            <div class="mc-actions">
+              <div class="mc-actions-left">
+                <button type="button" class="micro-btn" data-action="demo" data-uid="${card.uid}">Demo</button>
+                <button type="button" class="micro-btn" data-action="swap" data-uid="${card.uid}">Swap</button>
+                <button type="button" class="micro-btn" data-action="pick" data-uid="${card.uid}">Pick</button>
+              </div>
+              <div class="mc-actions-left">
+                <button type="button" class="mc-icon-btn ${card.locked ? 'locked' : ''}" data-action="lock" data-uid="${card.uid}" title="${card.locked ? 'Unlock card' : 'Keep card on next deal'}" aria-label="${card.locked ? 'Unlock card' : 'Lock card'}">${lockSvg}</button>
+                <button type="button" class="mc-icon-btn remove" data-action="remove" data-uid="${card.uid}" title="Remove card from deck" aria-label="Remove card">${removeSvg}</button>
               </div>
             </div>
-
-            ${jointConflict ? `<div class="pill pill-warn">⚠️ Touches a flagged joint — tap Swap</div>` : ''}
-            ${spaceMismatch ? `<div class="pill pill-warn">🏛️ Uses Home Gym gear — tap Swap for ${DATA.SPACES[state.space].shortLabel}</div>` : ''}
-
-            <h3 class="card-title">${escapeHtml(ex.name)}</h3>
-
-            <div class="card-dose-row">
-              <span class="dose-label">${formatCardDose(card, ex)}</span>
-              <div class="dose-stepper">
-                <button class="step-btn" data-action="dose-minus" data-uid="${card.uid}" title="Lighter set">−</button>
-                <button class="step-btn" data-action="dose-plus" data-uid="${card.uid}" title="Add set">＋</button>
-              </div>
-            </div>
-
-            <p class="card-cue">${escapeHtml(ex.cues)}</p>
-            <p class="card-breath">🌬️ ${escapeHtml(ex.breathCue)}</p>
-
-            <div class="card-equip-row">${equipHtml}</div>
-          </div>
-
-          <div class="card-footer">
-            <button class="card-action-btn" data-action="swap" data-uid="${card.uid}" title="Instant 1-tap swap">🎲 Swap</button>
-            <button class="card-action-btn" data-action="pick" data-uid="${card.uid}" title="Browse compatible replacements">⇄ Pick</button>
-            <button class="card-action-btn ${card.locked ? 'active-lock' : ''}" data-action="lock" data-uid="${card.uid}" title="Lock card when re-rolling">${card.locked ? '🔒 Locked' : '🔓 Lock'}</button>
-            <button class="card-action-btn card-action-icon" data-action="remove" data-uid="${card.uid}" title="Remove card">✕</button>
-          </div>
-        </article>`;
+          </article>
+        `;
       })
       .join('');
-
-    // Clear one-shot animation flag
-    state.deck.forEach((c) => (c.justSwapped = false));
   }
 
-  function renderArmorView() {
+  function renderDock() {
+    const soundBtn = document.getElementById('btnSoundToggle');
+    if (soundBtn) {
+      soundBtn.classList.toggle('active', state.soundEnabled);
+      soundBtn.textContent = state.soundEnabled ? 'Chimes' : 'Muted';
+    }
+    updateUndoButton();
+  }
+
+  function renderSessionPopover() {
+    document.querySelectorAll('#spaceSelector [data-space]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.space === state.space);
+    });
+    const spaceObj = DATA.SPACES[state.space];
+    document.getElementById('spaceHint').textContent = spaceObj ? spaceObj.desc : '';
+
+    document.querySelectorAll('#energySelector [data-energy]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.energy === state.energy);
+    });
+    document.querySelectorAll('#durationSelector [data-duration]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.duration) === state.duration);
+    });
+    document.getElementById('focusBucketSelect').value = state.focusBucket;
+
+    document.getElementById('quickMenusStrip').innerHTML = DATA.QUICK_MENUS.map(
+      (m) => `
+        <button type="button" class="qmenu-btn ${state.activeMenuId === m.id ? 'active' : ''}" data-qmenu="${m.id}">
+          <strong>${escapeHtml(m.title)}</strong>
+          <span>${escapeHtml(m.duration)} &middot; ${escapeHtml(m.tag)}</span>
+        </button>
+      `
+    ).join('');
+  }
+
+  function renderJointGuardPopover() {
+    const clearBtn = document.getElementById('btnClearJoints');
+    clearBtn.hidden = state.flaggedJoints.length === 0;
+
+    document.getElementById('jointChips').innerHTML = DATA.JOINTS.map((j) => {
+      const flagged = state.flaggedJoints.includes(j.id);
+      return `
+        <button type="button" class="joint-chip-btn ${flagged ? 'flagged' : ''}" data-joint="${j.id}">
+          <strong>${escapeHtml(j.label)}${flagged ? ' (Guarded)' : ''}</strong>
+          <span>${escapeHtml(j.note)}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  function renderArmorPane() {
     const { rank, nextRank } = getCurrentRank();
     document.getElementById('heroRankIcon').textContent = rank.icon;
-    document.getElementById('heroRankTitle').textContent = `Lv. ${rank.level} · ${rank.title}`;
+    document.getElementById('headerRankText').textContent = `Lv. ${rank.level}`;
+    document.getElementById('heroRankTitle').textContent = rank.title;
     document.getElementById('heroXpCurrent').textContent = `${state.xp} XP`;
 
     if (nextRank) {
-      const span = nextRank.minXp - rank.minXp;
+      const span = Math.max(1, nextRank.minXp - rank.minXp);
       const pct = Math.min(100, Math.round(((state.xp - rank.minXp) / span) * 100));
       document.getElementById('heroXpFill').style.width = `${pct}%`;
       document.getElementById('heroXpNext').textContent = `${nextRank.minXp - state.xp} XP to ${nextRank.title}`;
     } else {
       document.getElementById('heroXpFill').style.width = '100%';
-      document.getElementById('heroXpNext').textContent = 'Max Rank Achieved ✦';
+      document.getElementById('heroXpNext').textContent = 'Master Rank Reached';
     }
 
     const r7 = getRolling7History();
-    document.getElementById('statTotalSessions').textContent = state.history.length;
-    document.getElementById('statRolling7').textContent = r7.length;
-    document.getElementById('statSmartStops').textContent = state.smartStops || 0;
+    document.getElementById('statTotalSessions').textContent = String(state.history.length);
+    document.getElementById('statRolling7').textContent = String(r7.length);
+    document.getElementById('statSmartStops').textContent = String(state.smartStops || 0);
 
-    // Weekly Floor
-    document.getElementById('floorTargetDisplay').textContent = state.weeklyFloor;
+    document.getElementById('floorTargetDisplay').textContent = String(state.weeklyFloor);
     const floorPct = Math.min(100, Math.round((r7.length / Math.max(1, state.weeklyFloor)) * 100));
     document.getElementById('floorMeterFill').style.width = `${floorPct}%`;
     document.getElementById('floorStatusCopy').textContent =
       r7.length >= state.weeklyFloor
-        ? `Weekly Floor met (${r7.length} of ${state.weeklyFloor} sessions in the last 7 days)! Everything beyond your floor is pure bonus XP.`
-        : `${state.weeklyFloor - r7.length} more micro-session${state.weeklyFloor - r7.length === 1 ? '' : 's'} (even a 3-min Rule of One!) in the rolling 7-day window to hit your Floor.`;
+        ? `Rolling 7-day floor met (${r7.length}/${state.weeklyFloor}). Everything else this week is pure bonus.`
+        : `${r7.length} of ${state.weeklyFloor} completed in the last 7 days — even a 3-min Rule of One counts.`;
 
-    // Pre-Set Station selector
-    const presetSel = document.getElementById('presetStationSelect');
-    presetSel.innerHTML = DATA.PRESET_STATIONS.map(
-      (s) => `<option value="${escapeHtml(s)}" ${state.presetStation === s ? 'selected' : ''}>${escapeHtml(s)}</option>`
-    ).join('');
-
-    // Rolling 7-Day Armor Rings
+    // Armor Rings
     const bucketCounts = getBucketCounts7Days();
-    const radius = 34;
-    const circumference = 2 * Math.PI * radius;
-
     document.getElementById('armorRingsGrid').innerHTML = Object.values(DATA.BUCKETS)
       .map((b) => {
-        const count = bucketCounts[b.id] || 0;
-        const pct = Math.min(1, count / b.weeklyTarget);
-        const offset = circumference * (1 - pct);
-        return `<button class="armor-ring-card" data-roll-bucket="${b.id}" title="${escapeHtml(b.desc)}">
-          <div class="ring-svg-wrap">
-            <svg class="ring-svg" width="82" height="82" viewBox="0 0 82 82">
-              <circle cx="41" cy="41" r="${radius}" fill="none" stroke="var(--border)" stroke-width="7"></circle>
-              <circle cx="41" cy="41" r="${radius}" fill="none" stroke="${b.color}" stroke-width="7"
-                stroke-linecap="round" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"></circle>
-            </svg>
-            <span class="ring-center">${b.icon}</span>
-          </div>
-          <div class="ring-name">${b.name}</div>
-          <div class="ring-count">${count} / ${b.weeklyTarget} this week</div>
-        </button>`;
+        const cur = bucketCounts[b.id] || 0;
+        return `
+          <button type="button" class="armor-ring-row" style="--bcol:${b.color}" data-ring-bucket="${b.id}">
+            <div>
+              <strong>${escapeHtml(b.name)}</strong>
+              <small>${escapeHtml(b.desc)}</small>
+            </div>
+            <span class="armor-ring-count">${cur} / ${b.weeklyTarget}</span>
+          </button>
+        `;
       })
       .join('');
 
-    // Badges
-    document.getElementById('badgesCountMeta').textContent = `${state.badges.length} / ${DATA.BADGES.length} unlocked`;
+    // Studio Badges
+    document.getElementById('badgesCountMeta').textContent =
+      `${state.badges.length} / ${DATA.BADGES.length}`;
     document.getElementById('badgesGrid').innerHTML = DATA.BADGES.map((b) => {
       const unlocked = state.badges.includes(b.id);
-      return `<div class="badge-card ${unlocked ? 'unlocked' : ''}">
-        <span class="badge-icon">${b.icon}</span>
-        <div>
-          <div class="badge-name">${escapeHtml(b.name)}</div>
-          <div class="badge-desc">${escapeHtml(b.desc)}</div>
+      return `
+        <div class="badge-tile ${unlocked ? 'unlocked' : ''}" title="${escapeHtml(b.desc)}">
+          <strong>${escapeHtml(b.icon)}</strong>
+          <span>${escapeHtml(b.name)}</span>
         </div>
-      </div>`;
+      `;
     }).join('');
 
-    // History list
+    // Recent History
     const histEl = document.getElementById('historyList');
     if (!state.history.length) {
-      histEl.innerHTML = `<p class="muted-text">No sessions logged yet — complete your first 3-minute Rule of One to light up your Armor Rings!</p>`;
+      histEl.innerHTML = `<div class="history-item">No quests logged yet. Start a 3-min or 8-min session to begin your rolling 7-day log.</div>`;
     } else {
       histEl.innerHTML = state.history
-        .slice(0, 14)
+        .slice(0, 12)
         .map((h) => {
           const dt = new Date(h.timestamp).toLocaleDateString(undefined, {
-            weekday: 'short',
             month: 'short',
             day: 'numeric'
           });
-          const icons = (h.buckets || []).map((b) => DATA.BUCKETS[b]?.icon || '').join(' ');
-          return `<div class="history-item">
-            <div>
+          const stopTag = h.earlyStop ? ' · Smart Stop' : '';
+          return `
+            <div class="history-item">
               <strong>${escapeHtml(h.title)}</strong>
-              <div class="muted-inline">${dt} · ${DATA.SPACES[h.space]?.shortLabel || h.space} · ${h.moveCount} card${h.moveCount === 1 ? '' : 's'}${h.earlyStop ? ' · 🧠 Smart Stop' : ''}</div>
+              <div style="color:var(--ink-muted);font-size:0.7rem;margin-top:2px;">
+                ${dt} &middot; ${h.moveCount} moves &middot; +${h.xp} XP${stopTag}
+              </div>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span>${icons}</span>
-              <span class="pill" style="background:var(--accent-soft);color:var(--accent)">+${h.xp} XP</span>
-            </div>
-          </div>`;
+          `;
         })
         .join('');
     }
   }
 
-  function renderCodexView() {
-    const query = (document.getElementById('codexSearch').value || '').trim().toLowerCase();
-
-    document.querySelectorAll('#codexFilters .chip').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.codexFilter === activeCodexFilter);
-    });
-
-    const filtered = getAllExercises().filter((ex) => {
+  function renderCodex() {
+    const q = (document.getElementById('codexSearch')?.value || '').trim().toLowerCase();
+    const list = getAllExercises().filter((ex) => {
       if (activeCodexFilter === 'favorites' && !state.favorites.includes(ex.id)) return false;
       if (activeCodexFilter === 'snoozed' && !state.snoozed.includes(ex.id)) return false;
       if (
-        !['all', 'favorites', 'snoozed'].includes(activeCodexFilter) &&
+        activeCodexFilter !== 'all' &&
+        activeCodexFilter !== 'favorites' &&
+        activeCodexFilter !== 'snoozed' &&
         ex.bucket !== activeCodexFilter
       ) {
         return false;
       }
-      if (query) {
-        const hay = [
-          ex.name,
-          ex.cues,
-          ex.breathCue,
-          ex.source,
-          ...(ex.equipment || []).map((eq) => DATA.EQUIPMENT_LABELS[eq] || eq)
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(query)) return false;
+      if (q) {
+        const equipText = (ex.equipment || []).map((k) => DATA.EQUIPMENT_LABELS[k] || k).join(' ');
+        const hay = `${ex.name} ${ex.cues} ${equipText} ${DATA.BUCKETS[ex.bucket]?.name || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
       }
       return true;
     });
 
-    const grid = document.getElementById('codexGrid');
-    if (!filtered.length) {
-      grid.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;"><p class="muted-text">No moves match that filter.</p></div>`;
-    } else {
-      grid.innerHTML = filtered
-        .map((ex) => {
-          const b = DATA.BUCKETS[ex.bucket];
-          const isFav = state.favorites.includes(ex.id);
-          const isSnoozed = state.snoozed.includes(ex.id);
-          return `<article class="move-card">
-            <div class="card-ribbon" style="background:${b.color}"></div>
-            <div class="card-body">
-              <div class="card-top-badges">
-                <span class="pill" style="background:${b.color}20;color:${b.color}">${b.icon} ${b.name}</span>
-                <span class="pill pill-chain">${DATA.CHAIN_LABELS[ex.chainType] || ex.chainType}</span>
-              </div>
-              <h3 class="card-title">${escapeHtml(ex.name)}</h3>
-              <p class="card-cue">${escapeHtml(ex.cues)}</p>
-              <div class="card-equip-row">
-                ${(ex.equipment || []).map((eq) => `<span class="equip-tag">${DATA.EQUIPMENT_LABELS[eq] || eq}</span>`).join('')}
-              </div>
-            </div>
-            <div class="card-footer">
-              <button class="card-action-btn" data-codex-add="${ex.id}">＋ Deck</button>
-              <button class="card-action-btn ${isFav ? 'active-lock' : ''}" data-codex-fav="${ex.id}">${isFav ? '★ Fav' : '☆ Fav'}</button>
-              <button class="card-action-btn" data-codex-snooze="${ex.id}">${isSnoozed ? '👁️ Restore' : '🙈 Snooze'}</button>
-            </div>
-          </article>`;
-        })
-        .join('');
+    const el = document.getElementById('codexGrid');
+    if (!list.length) {
+      el.innerHTML = `<div class="codex-item">No moves match this filter yet.</div>`;
+      return;
     }
 
-    // Field guide
-    document.getElementById('fieldGuideGrid').innerHTML = DATA.HYPERMOBILITY_GUIDE.map(
-      (g) => `<div class="guide-card">
-        <h3>${escapeHtml(g.title)}</h3>
-        <ul>${g.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul>
-      </div>`
+    el.innerHTML = list
+      .map((ex) => {
+        const b = DATA.BUCKETS[ex.bucket] || DATA.BUCKETS.shoulders;
+        const isFav = state.favorites.includes(ex.id);
+        const isSnoozed = state.snoozed.includes(ex.id);
+        return `
+          <div class="codex-item">
+            <div class="codex-item-top">
+              <strong>${escapeHtml(ex.name)}</strong>
+              <span class="mc-bucket" style="--bcol:${b.color}">${escapeHtml(b.name)}</span>
+            </div>
+            <p>${escapeHtml(ex.cues)}</p>
+            <div class="codex-item-actions">
+              <button type="button" class="micro-btn" data-codex-demo="${ex.id}">Demo</button>
+              <button type="button" class="micro-btn" data-codex-add="${ex.id}">+ Add to Deck</button>
+              <button type="button" class="micro-btn ${isFav ? 'active' : ''}" data-codex-fav="${ex.id}">${isFav ? 'Favorited' : 'Favorite'}</button>
+              <button type="button" class="micro-btn ${isSnoozed ? 'active' : ''}" data-codex-snooze="${ex.id}">${isSnoozed ? 'Unsnooze' : 'Snooze'}</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function renderFieldGuide() {
+    const el = document.getElementById('fieldGuideGrid');
+    if (!el) return;
+    el.innerHTML = DATA.HYPERMOBILITY_GUIDE.map(
+      (sec) => `
+        <div class="guide-box">
+          <strong>${escapeHtml(sec.title)}</strong>
+          <ul>
+            ${sec.items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}
+          </ul>
+        </div>
+      `
     ).join('');
   }
 
   /* ------------------------------------------------------------------------
-     SWAP / ADD MOVE PICKER MODAL
+     GOLD-LINE SOMATIC POSTURE DEMO MODAL (+ OPTIONAL VIDEO CLIP)
      ------------------------------------------------------------------------ */
-  function openPicker(context) {
-    pickerContext = context;
+  function openDemoModal(ex) {
+    if (!ex || !DIAGRAMS) return;
+    stopDemoMedia();
+    demoExercise = ex;
+
+    const bucket = DATA.BUCKETS[ex.bucket] || DATA.BUCKETS.shoulders;
+    document.getElementById('demoKicker').textContent =
+      `${bucket.name.toUpperCase()} · ${formatPacerTag(ex).toUpperCase()}`;
+    document.getElementById('demoMoveTitle').textContent = ex.name;
+    document.getElementById('demoFormCue').textContent = ex.cues || '';
+    document.getElementById('demoBreathCue').textContent = ex.breathCue || '';
+
+    const media = DIAGRAMS.parseMedia(ex);
+    const tabs = document.getElementById('demoModeTabs');
+    tabs.hidden = !media;
+    demoMode = media ? 'video' : 'diagram';
+
+    document.getElementById('demoModal').hidden = false;
+    renderDemoContent();
+  }
+
+  function renderDemoContent() {
+    if (!demoExercise || !DIAGRAMS) return;
+    stopDemoMedia();
+
+    const diagramEl = document.getElementById('demoDiagramCanvas');
+    const videoEl = document.getElementById('demoVideoWrap');
+    const phaseBtns = document.getElementById('demoPhaseBtns');
+    const playBtn = document.getElementById('btnDemoPlayToggle');
+    const media = DIAGRAMS.parseMedia(demoExercise);
+
+    document.querySelectorAll('#demoModeTabs [data-dmode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.dmode === demoMode);
+    });
+
+    if (demoMode === 'video' && media) {
+      diagramEl.hidden = true;
+      phaseBtns.hidden = true;
+      videoEl.hidden = false;
+      if (media.type === 'youtube') {
+        videoEl.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(media.id)}?rel=0" title="${escapeHtml(demoExercise.name)} video demo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+      } else {
+        videoEl.innerHTML = `<video src="${escapeHtml(media.url)}" autoplay loop muted playsinline controls></video>`;
+      }
+      return;
+    }
+
+    videoEl.hidden = true;
+    diagramEl.hidden = false;
+    phaseBtns.hidden = false;
+    document.querySelectorAll('#demoPhaseBtns [data-demo-pose]').forEach((b) => b.classList.remove('active'));
+    playBtn.textContent = 'Pause';
+    demoCtrl = DIAGRAMS.createController(diagramEl, demoExercise, { autoplay: true });
+  }
+
+  function closeDemoModal() {
+    stopDemoMedia();
+    demoExercise = null;
+    const modal = document.getElementById('demoModal');
+    if (modal) modal.hidden = true;
+  }
+
+  /* ------------------------------------------------------------------------
+     SWAP / ADD PICKER MODAL
+     ------------------------------------------------------------------------ */
+  function openPicker(mode, cardUid = null) {
+    pickerContext = { mode, cardUid };
     document.getElementById('pickerTitle').textContent =
-      context.mode === 'swap' ? 'Choose Replacement Card' : 'Add a Card to Your Deck';
+      mode === 'add' ? 'Add Card to Deck' : 'Choose Replacement Move';
     document.getElementById('pickerSearch').value = '';
     document.getElementById('pickerShowAll').checked = false;
-    document.getElementById('pickerModal').classList.remove('hidden');
+    document.getElementById('pickerModal').hidden = false;
     renderPickerList();
   }
 
+  function closePicker() {
+    pickerContext = null;
+    document.getElementById('pickerModal').hidden = true;
+  }
+
   function renderPickerList() {
-    const query = (document.getElementById('pickerSearch').value || '').trim().toLowerCase();
+    const q = (document.getElementById('pickerSearch').value || '').trim().toLowerCase();
     const showAll = document.getElementById('pickerShowAll').checked;
     const inDeck = new Set(state.deck.map((c) => c.exerciseId));
 
     const pool = getCompatiblePool({
       ignoreSpace: showAll,
-      ignoreEnergy: showAll,
-      ignoreJoints: false
+      ignoreEnergy: true
     }).filter((ex) => {
-      if (!query) return true;
-      return (
-        ex.name.toLowerCase().includes(query) ||
-        ex.cues.toLowerCase().includes(query) ||
-        DATA.BUCKETS[ex.bucket].name.toLowerCase().includes(query) ||
-        (ex.equipment || []).some((eq) => (DATA.EQUIPMENT_LABELS[eq] || eq).toLowerCase().includes(query))
-      );
+      if (inDeck.has(ex.id)) return false;
+      if (!q) return true;
+      const equipText = (ex.equipment || []).map((k) => DATA.EQUIPMENT_LABELS[k] || k).join(' ');
+      const hay = `${ex.name} ${equipText} ${DATA.BUCKETS[ex.bucket]?.name || ''} ${ex.cues}`.toLowerCase();
+      return hay.includes(q);
     });
 
     const listEl = document.getElementById('pickerList');
     if (!pool.length) {
-      listEl.innerHTML = `<p class="muted-text" style="text-align:center;padding:18px;">No Joint-Guard-safe matches found. Try checking "Show all rooms" or adjusting your Joint Guard.</p>`;
+      listEl.innerHTML = `<div class="codex-item">No compatible moves found. Try checking "All spaces" or clearing search.</div>`;
       return;
     }
 
     listEl.innerHTML = pool
       .map((ex) => {
         const b = DATA.BUCKETS[ex.bucket];
-        const already = inDeck.has(ex.id);
-        return `<button class="picker-item" data-pick-ex="${ex.id}" ${already ? 'disabled' : ''}>
-          <div>
-            <div class="picker-item-title">${b.icon} ${escapeHtml(ex.name)} ${already ? '<span class="muted-inline">(already in deck)</span>' : ''}</div>
-            <div class="picker-item-sub">${b.name} · ${capitalize(ex.posture || 'standing')} · ${(ex.equipment || []).map((eq) => DATA.EQUIPMENT_LABELS[eq] || eq).join(', ')}</div>
-          </div>
-          <span class="pill pill-chain">${already ? 'In Deck' : pickerContext?.mode === 'swap' ? 'Swap' : 'Add'}</span>
-        </button>`;
+        const equip = (ex.equipment || []).map((k) => DATA.EQUIPMENT_LABELS[k] || k).join(', ');
+        return `
+          <button type="button" class="picker-item" data-pick-ex="${ex.id}">
+            <strong>${escapeHtml(ex.name)}</strong>
+            <span>${escapeHtml(b.name)} &middot; ${escapeHtml(ex.dose || formatPacerTag(ex))} &middot; ${escapeHtml(equip || 'Bodyweight')}</span>
+          </button>
+        `;
       })
       .join('');
   }
 
-  function closePicker() {
-    document.getElementById('pickerModal').classList.add('hidden');
-    pickerContext = null;
+  function applyPickerSelection(exId) {
+    const ex = getExerciseById(exId);
+    if (!ex || !pickerContext) return;
+    pushUndoSnapshot();
+
+    if (pickerContext.mode === 'add') {
+      state.deck.push(createDeckCard(ex));
+      state.activeMenuId = null;
+      showToast(`Added: ${ex.name}`);
+    } else if (pickerContext.mode === 'swap') {
+      const idx = state.deck.findIndex((c) => c.uid === pickerContext.cardUid);
+      if (idx !== -1) {
+        const wasLocked = state.deck[idx].locked;
+        const card = createDeckCard(ex);
+        card.locked = wasLocked;
+        state.deck[idx] = card;
+        state.activeMenuId = null;
+        unlockBadge('card_alchemist');
+        showToast(`Replaced with: ${ex.name}`);
+      }
+    }
+
+    saveState();
+    AUDIO.cardSwap();
+    closePicker();
+    renderAll();
   }
 
   /* ------------------------------------------------------------------------
-     NAVIGATION & EVENT WIRING
+     CUSTOM MOVE BUILDER & JSON BACKUP
      ------------------------------------------------------------------------ */
-  function switchTab(tabId) {
-    document.querySelectorAll('.nav-tab').forEach((btn) => {
-      const active = btn.dataset.tab === tabId;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', String(active));
-    });
-    document.querySelectorAll('.view').forEach((v) => {
-      v.classList.toggle('active', v.id === `view-${tabId}`);
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  function openCustomMoveModal() {
+    document.getElementById('customMoveModal').hidden = false;
   }
 
-  function capitalize(s) {
-    return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  function closeCustomMoveModal() {
+    document.getElementById('customMoveModal').hidden = true;
   }
 
+  function handleCustomMoveSubmit(e) {
+    e.preventDefault();
+    const name = document.getElementById('cmName').value.trim();
+    if (!name) return;
+    const bucket = document.getElementById('cmBucket').value;
+    const pacerMode = document.getElementById('cmPacer').value;
+    const energy = document.getElementById('cmEnergy').value;
+    const dose = document.getElementById('cmDose').value.trim() || '2 × 8 slow reps';
+    const cues =
+      document.getElementById('cmCues').value.trim() ||
+      'Keep knees and elbows 5% soft; move with slow control.';
+    const breathCue =
+      document.getElementById('cmBreath').value.trim() ||
+      '360° rib expansion on inhale; lift pelvic floor gently on exhale.';
+    const videoUrl = (document.getElementById('cmVideoUrl')?.value || '').trim();
+
+    const spaces = [];
+    if (document.getElementById('cmUpstairs').checked) spaces.push('upstairs');
+    if (document.getElementById('cmDownstairs').checked) spaces.push('downstairs');
+    if (document.getElementById('cmTravel').checked) spaces.push('travel');
+    if (!spaces.length) spaces.push('upstairs', 'downstairs', 'travel');
+
+    const newEx = {
+      id: 'custom_' + Date.now().toString(36),
+      name,
+      bucket,
+      chainType: 'somatic',
+      equipment: ['none'],
+      spaces,
+      energy: [energy],
+      posture: energy === 'low' ? 'seated' : 'standing',
+      jointLoad: [],
+      dose,
+      sets: 2,
+      reps: pacerMode === 'breath' ? 6 : 8,
+      holdSec: pacerMode === 'flow' ? 60 : 25,
+      pacerMode,
+      tempo:
+        pacerMode === 'breath'
+          ? { inhale: 4, hold: 1, exhale: 7, labels: ['Inhale 360°', 'Soft Pause', 'Long Exhale'] }
+          : { up: 2, hold: 1, down: 3, labels: ['Move Smoothly', 'Soft Pause', 'Slow Lower'] },
+      cues,
+      breathCue,
+      videoUrl: videoUrl || undefined,
+      tensegrityTip: 'Custom Studio Move'
+    };
+
+    state.customExercises.push(newEx);
+    saveState();
+    e.target.reset();
+    closeCustomMoveModal();
+    renderCodex();
+    showToast(`Saved "${name}" to your Move Codex.`);
+  }
+
+  function exportJsonBackup() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tensegrity-quest-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Backup JSON exported.');
+  }
+
+  function importJsonBackup(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        const clean = sanitizeState(parsed);
+        if (!clean) throw new Error('Invalid');
+        state = clean;
+        saveState();
+        AUDIO.setEnabled(state.soundEnabled);
+        renderAll();
+        showToast('Backup imported cleanly.');
+      } catch (_) {
+        showToast('Could not read that JSON backup file.');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  /* ------------------------------------------------------------------------
+     BRANDED 1080x1350 PNG QUEST CARD EXPORT
+     ------------------------------------------------------------------------ */
+  function wrapCanvasText(ctx, text, maxWidth, maxLines) {
+    const words = String(text || '').split(/\s+/);
+    const lines = [];
+    let current = '';
+    for (const w of words) {
+      const test = current ? `${current} ${w}` : w;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = w;
+        if (lines.length >= maxLines) break;
+      } else {
+        current = test;
+      }
+    }
+    if (current && lines.length < maxLines) lines.push(current);
+    return lines;
+  }
+
+  function exportQuestCardPng() {
+    if (!state.deck.length) {
+      showToast('Deal a deck first to export a Quest Card.');
+      return;
+    }
+    const isLight = state.theme === 'light';
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Background
+    ctx.fillStyle = isLight ? '#f5f0e6' : '#0b0c10';
+    ctx.fillRect(0, 0, 1080, 1350);
+
+    // Subtle radial sage glow
+    const grad = ctx.createRadialGradient(540, 320, 40, 540, 320, 620);
+    grad.addColorStop(0, isLight ? 'rgba(37,122,98,0.12)' : 'rgba(70,168,140,0.16)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1080, 1350);
+
+    const gold = isLight ? '#9a6f28' : '#e2c078';
+    const ink = isLight ? '#19181d' : '#f6f2ea';
+    const inkSub = isLight ? 'rgba(25,24,29,0.72)' : 'rgba(236,229,217,0.76)';
+    const tileBg = isLight ? 'rgba(255,253,248,0.94)' : 'rgba(20,24,34,0.9)';
+    const hairline = isLight ? 'rgba(25,24,29,0.14)' : 'rgba(255,244,224,0.16)';
+
+    // Double gold foil border
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(44, 44, 992, 1262);
+    ctx.globalAlpha = 0.42;
+    ctx.strokeRect(56, 56, 968, 1238);
+    ctx.globalAlpha = 1;
+
+    // Header
+    ctx.textAlign = 'center';
+    ctx.fillStyle = gold;
+    ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('FLEUR DE DANCE  ·  TENSEGRITY QUEST', 540, 118);
+
+    ctx.fillStyle = ink;
+    ctx.font = '600 48px Cinzel, Georgia, serif';
+    const titleLines = wrapCanvasText(ctx, state.deckTitle, 880, 2);
+    let y = 186;
+    titleLines.forEach((ln) => {
+      ctx.fillText(ln, 540, y);
+      y += 56;
+    });
+
+    ctx.fillStyle = inkSub;
+    ctx.font = 'italic 28px "Cormorant Garamond", Georgia, serif';
+    const metaLine = `${DATA.SPACES[state.space].shortLabel}  ·  ${energyLabel(state.energy)} Energy  ·  ~${estimateDeckMinutes()} min`;
+    ctx.fillText(metaLine, 540, y + 6);
+
+    // Cards
+    const cards = state.deck.slice(0, 5);
+    const startY = y + 54;
+    const availH = 1175 - startY;
+    const gap = 18;
+    const boxH = Math.min(200, Math.floor((availH - gap * (cards.length - 1)) / cards.length));
+
+    ctx.textAlign = 'left';
+    cards.forEach((card, i) => {
+      const ex = getExerciseById(card.exerciseId);
+      if (!ex) return;
+      const b = DATA.BUCKETS[ex.bucket] || DATA.BUCKETS.shoulders;
+      const cy = startY + i * (boxH + gap);
+
+      ctx.fillStyle = tileBg;
+      ctx.fillRect(88, cy, 904, boxH);
+      ctx.strokeStyle = hairline;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(88, cy, 904, boxH);
+
+      // Left accent stripe
+      ctx.fillStyle = b.color;
+      ctx.fillRect(88, cy, 7, boxH);
+
+      ctx.fillStyle = b.color;
+      ctx.font = '700 17px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(b.name.toUpperCase(), 118, cy + 34);
+
+      ctx.fillStyle = gold;
+      ctx.textAlign = 'right';
+      ctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(`${formatCardDose(card, ex)}  ·  ${formatPacerTag(ex)}`, 966, cy + 34);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = ink;
+      ctx.font = '600 28px Cinzel, Georgia, serif';
+      ctx.fillText(ex.name, 118, cy + 74);
+
+      ctx.fillStyle = inkSub;
+      ctx.font = '400 19px "Plus Jakarta Sans", sans-serif';
+      const cueLines = wrapCanvasText(ctx, ex.cues, 840, boxH > 155 ? 2 : 1);
+      cueLines.forEach((ln, li) => {
+        ctx.fillText(ln, 118, cy + 112 + li * 26);
+      });
+    });
+
+    // Footer
+    ctx.textAlign = 'center';
+    ctx.fillStyle = gold;
+    ctx.font = 'italic 24px "Cormorant Garamond", Georgia, serif';
+    ctx.fillText('Soft joints  ·  360° breath  ·  Smart stops earn full credit  ·  fleurdedance.com', 540, 1258);
+
+    const a = document.createElement('a');
+    a.download = `tensegrity-quest-card-${new Date().toISOString().slice(0, 10)}.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+    showToast('Branded Quest Card PNG downloaded.');
+  }
+
+  /* ------------------------------------------------------------------------
+     IFRAME AUTO-RESIZE BRIDGE (Measures Inner #appShell Only)
+     ------------------------------------------------------------------------ */
+  function postIframeHeight() {
+    try {
+      if (window.parent === window) return;
+      const shell = document.getElementById('appShell');
+      if (!shell) return;
+      const h = Math.ceil(shell.getBoundingClientRect().height);
+      if (h > 300) {
+        window.parent.postMessage({ type: 'fddResize', height: h }, '*');
+      }
+    } catch (_) {}
+  }
+
+  /* ------------------------------------------------------------------------
+     EVENT BINDINGS
+     ------------------------------------------------------------------------ */
   function bindEvents() {
-    // Nav tabs
-    document.querySelectorAll('.nav-tab').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    // Welcome Check-In Gate
+    document.getElementById('welcomeEnergyGroup').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-wenergy]');
+      if (!btn) return;
+      welcomeEnergyChoice = btn.dataset.wenergy;
+      renderWelcomeGate();
     });
 
-    // Header toggles
-    document.getElementById('btnThemeToggle').addEventListener('click', () => {
-      state.theme = state.theme === 'hearth' ? 'studio' : 'hearth';
-      saveState();
-      applyThemeAndAudio();
-    });
-    document.getElementById('btnSoundToggle').addEventListener('click', () => {
-      state.soundEnabled = !state.soundEnabled;
-      saveState();
-      applyThemeAndAudio();
-      if (state.soundEnabled) AUDIO.cardSwap();
+    document.getElementById('welcomeStartDeckBtn').addEventListener('click', () => {
+      state.energy = welcomeEnergyChoice;
+      state.space = 'upstairs';
+      state.duration = 8;
+      state.welcomeSeen = true;
+      dealFreshDeck({ skipUndo: true, keepLocked: false });
     });
 
-    // Pre-set banner clear
+    document.getElementById('welcomeRuleOfOneBtn').addEventListener('click', () => {
+      state.energy = welcomeEnergyChoice;
+      state.space = 'upstairs';
+      state.welcomeSeen = true;
+      loadQuickMenu('rule_of_one', { skipUndo: true });
+    });
+
+    document.getElementById('welcomeQuickMenusBtn').addEventListener('click', () => {
+      state.energy = welcomeEnergyChoice;
+      state.welcomeSeen = true;
+      if (!state.deck.length) dealFreshDeck({ skipUndo: true, silent: true });
+      saveState();
+      renderAll();
+      openPopover('session');
+    });
+
+    document.getElementById('brandHomeBtn').addEventListener('click', () => {
+      closePopovers();
+      closeDrawer();
+      welcomeEnergyChoice = state.energy;
+      state.welcomeSeen = false;
+      saveState();
+      renderWelcomeGate();
+    });
+
+    // Top Rail Triggers
+    document.getElementById('sessionPopoverBtn').addEventListener('click', () => openPopover('session'));
+    document.getElementById('jointGuardPopoverBtn').addEventListener('click', () => openPopover('guard'));
+    document.getElementById('popoverBackdrop').addEventListener('click', closePopovers);
+
+    document.getElementById('goalPillBtn').addEventListener('click', () => openDrawer('armor'));
+    document.getElementById('drawerOpenBtn').addEventListener('click', () => openDrawer(activeDrawerTab));
+    document.getElementById('drawerCloseBtn').addEventListener('click', closeDrawer);
+    document.getElementById('drawerBackdrop').addEventListener('click', closeDrawer);
+
+    // Drawer Tabs
+    document.querySelectorAll('.drawer-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeDrawerTab = btn.dataset.dtab;
+        renderDrawerTabs();
+        if (activeDrawerTab === 'armor') renderArmorPane();
+        if (activeDrawerTab === 'codex') renderCodex();
+      });
+    });
+
+    // Stage Ready Station Clear
     document.getElementById('btnClearPreset').addEventListener('click', () => {
       state.presetStation = '';
       saveState();
-      renderAll();
-      showToast('Nice! Open invitation accepted.');
+      renderStageDeck();
     });
 
-    // Space selector
-    document.getElementById('spaceSelector').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-space]');
-      if (!btn) return;
-      state.space = btn.dataset.space;
-      dealFreshDeck({ keepLocked: false, silent: true });
-      AUDIO.cardSwap();
-      showToast(`Switched to ${DATA.SPACES[state.space].label}`);
-    });
-
-    // Energy selector
-    document.getElementById('energySelector').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-energy]');
-      if (!btn) return;
-      state.energy = btn.dataset.energy;
-      dealFreshDeck({ keepLocked: false, silent: true });
-      AUDIO.cardSwap();
-      showToast(
-        state.energy === 'low'
-          ? '🌿 Low / Floor-First mode active — easy on BP & fatigue.'
-          : `Energy set to ${capitalize(state.energy)}`
-      );
-    });
-
-    // Duration selector
-    document.getElementById('durationSelector').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-duration]');
-      if (!btn) return;
-      state.duration = Number(btn.dataset.duration);
-      dealFreshDeck({ keepLocked: true, silent: true });
-      AUDIO.cardSwap();
-    });
-
-    // Focus bucket select
-    document.getElementById('focusBucketSelect').addEventListener('change', (e) => {
-      state.focusBucket = e.target.value;
-      dealFreshDeck({ keepLocked: false });
-    });
-
-    // Joint check-in chips (auto-protects active deck immediately!)
-    document.getElementById('jointChips').addEventListener('click', (e) => {
-      const chip = e.target.closest('[data-joint]');
-      if (!chip) return;
-      const j = chip.dataset.joint;
-      const adding = !state.flaggedJoints.includes(j);
-      if (adding) {
-        state.flaggedJoints.push(j);
-        autoProtectDeckForJoints(j);
-      } else {
-        state.flaggedJoints = state.flaggedJoints.filter((x) => x !== j);
-      }
-      saveState();
-      AUDIO.cardSwap();
-      renderQuestView();
-    });
-
-    document.getElementById('btnClearJoints').addEventListener('click', () => {
-      state.flaggedJoints = [];
-      saveState();
-      renderQuestView();
-    });
-
-    // Primary Deck actions & collapsible drawers
-    const toggleDrawer = (drawerId, btnId, otherDrawerId, otherBtnId, labelOpen, labelClosed) => {
-      const drawer = document.getElementById(drawerId);
-      const btn = document.getElementById(btnId);
-      const otherDrawer = document.getElementById(otherDrawerId);
-      const otherBtn = document.getElementById(otherBtnId);
-      const willOpen = drawer.classList.contains('hidden');
-      drawer.classList.toggle('hidden', !willOpen);
-      btn.setAttribute('aria-expanded', String(willOpen));
-      btn.textContent = willOpen ? labelOpen : labelClosed;
-      if (willOpen && otherDrawer && !otherDrawer.classList.contains('hidden')) {
-        otherDrawer.classList.add('hidden');
-        otherBtn.setAttribute('aria-expanded', 'false');
-        otherBtn.textContent = otherBtn.id === 'btnToggleCustomize' ? '⚙ Customize ▾' : '📋 Presets ▾';
-      }
-    };
-
-    document.getElementById('btnToggleCustomize').addEventListener('click', () => {
-      toggleDrawer('customizeDrawer', 'btnToggleCustomize', 'presetsDrawer', 'btnTogglePresets', '⚙ Customize ▴', '⚙ Customize ▾');
-    });
-    document.getElementById('btnTogglePresets').addEventListener('click', () => {
-      toggleDrawer('presetsDrawer', 'btnTogglePresets', 'customizeDrawer', 'btnToggleCustomize', '📋 Presets ▴', '📋 Presets ▾');
-    });
-
-    const openJointGuardPanel = () => {
-      const drawer = document.getElementById('customizeDrawer');
-      const btn = document.getElementById('btnToggleCustomize');
-      const otherDrawer = document.getElementById('presetsDrawer');
-      const otherBtn = document.getElementById('btnTogglePresets');
-      if (drawer.classList.contains('hidden')) {
-        drawer.classList.remove('hidden');
-        btn.setAttribute('aria-expanded', 'true');
-        btn.textContent = '⚙ Customize ▴';
-      }
-      if (otherDrawer && !otherDrawer.classList.contains('hidden')) {
-        otherDrawer.classList.add('hidden');
-        otherBtn.setAttribute('aria-expanded', 'false');
-        otherBtn.textContent = '📋 Presets ▾';
-      }
-      const jc = document.querySelector('.joint-checkin');
-      if (jc) {
-        jc.classList.remove('jg-highlight');
-        void jc.offsetWidth;
-        jc.classList.add('jg-highlight');
-        window.scrollTo({
-          top: Math.max(0, jc.getBoundingClientRect().top + window.scrollY - 24),
-          behavior: 'smooth'
-        });
-      }
-    };
-
-    const btnQuickJg = document.getElementById('btnQuickJointGuard');
-    if (btnQuickJg) btnQuickJg.addEventListener('click', openJointGuardPanel);
-    document.getElementById('settingsSummaryPills').addEventListener('click', (e) => {
-      if (e.target.closest('[data-open-joint-guard]')) openJointGuardPanel();
-    });
-
-    const openBasicsModal = () => {
-      const m = document.getElementById('basicsModal');
-      if (m) m.classList.remove('hidden');
-    };
-    const closeBasicsModal = () => {
-      const m = document.getElementById('basicsModal');
-      if (m) m.classList.add('hidden');
-    };
-    const btnOpenBasics = document.getElementById('btnOpenBasics');
-    const btnHeroBasics = document.getElementById('btnHeroBasics');
-    const btnBasicsClose = document.getElementById('btnBasicsClose');
-    const btnBasicsDone = document.getElementById('btnBasicsDone');
-    if (btnOpenBasics) btnOpenBasics.addEventListener('click', openBasicsModal);
-    if (btnHeroBasics) btnHeroBasics.addEventListener('click', openBasicsModal);
-    if (btnBasicsClose) btnBasicsClose.addEventListener('click', closeBasicsModal);
-    if (btnBasicsDone) btnBasicsDone.addEventListener('click', closeBasicsModal);
-
-    document.getElementById('btnRollDeck').addEventListener('click', () => dealFreshDeck({ keepLocked: true }));
-    document.getElementById('btnRollDeckDrawer').addEventListener('click', () => {
-      dealFreshDeck({ keepLocked: true });
-      document.getElementById('customizeDrawer').classList.add('hidden');
-      const btn = document.getElementById('btnToggleCustomize');
-      btn.textContent = '⚙ Customize ▾';
-      btn.setAttribute('aria-expanded', 'false');
-    });
-    document.getElementById('btnAddCard').addEventListener('click', () => openPicker({ mode: 'add' }));
-    document.getElementById('btnQuickComplete').addEventListener('click', () => completeCurrentDeck({ earlyStop: false }));
-    document.getElementById('btnStartSession').addEventListener('click', openRunner);
-
-    // 1-Tap Doorway Menus
-    document.getElementById('quickMenusStrip').addEventListener('click', (e) => {
-      const tile = e.target.closest('[data-menu-id]');
-      if (!tile) return;
-      loadQuickMenu(tile.dataset.menuId);
-      document.getElementById('presetsDrawer').classList.add('hidden');
-      const btn = document.getElementById('btnTogglePresets');
-      btn.textContent = '📋 Presets ▾';
-      btn.setAttribute('aria-expanded', 'false');
-    });
-
-    // Active Deck Card Actions
+    // Stage Deck Card Actions
     document.getElementById('activeDeckGrid').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
       const action = btn.dataset.action;
       const cardUid = btn.dataset.uid;
-      const card = state.deck.find((c) => c.uid === cardUid);
-      if (!card) return;
-
-      if (action === 'swap') {
+      if (action === 'demo') {
+        const card = state.deck.find((c) => c.uid === cardUid);
+        const ex = card ? getExerciseById(card.exerciseId) : null;
+        if (ex) openDemoModal(ex);
+      } else if (action === 'swap') {
         swapSingleCard(cardUid);
       } else if (action === 'pick') {
-        openPicker({ mode: 'swap', cardUid });
+        openPicker('swap', cardUid);
       } else if (action === 'lock') {
-        card.locked = !card.locked;
-        saveState();
-        AUDIO.tick(true);
-        renderQuestView();
+        const card = state.deck.find((c) => c.uid === cardUid);
+        if (card) {
+          card.locked = !card.locked;
+          saveState();
+          AUDIO.cardSwap();
+          renderStageDeck();
+          showToast(card.locked ? 'Card locked for next deal.' : 'Card unlocked.');
+        }
       } else if (action === 'remove') {
+        if (state.deck.length <= 1) {
+          showToast('Keep at least 1 card — swap it instead.');
+          return;
+        }
+        pushUndoSnapshot();
         state.deck = state.deck.filter((c) => c.uid !== cardUid);
         state.activeMenuId = null;
         saveState();
-        renderQuestView();
-      } else if (action === 'dose-plus') {
-        card.sets = Math.min(5, (card.sets || 2) + 1);
-        saveState();
-        renderQuestView();
-      } else if (action === 'dose-minus') {
-        card.sets = Math.max(1, (card.sets || 2) - 1);
-        saveState();
-        renderQuestView();
+        AUDIO.cardSwap();
+        renderAll();
       }
     });
 
-    // Runner Modal Events
+    // Action Dock
+    document.getElementById('btnRollDeck').addEventListener('click', () => dealFreshDeck());
+    document.getElementById('btnAddCard').addEventListener('click', () => openPicker('add'));
+    document.getElementById('btnStartSession').addEventListener('click', openRunner);
+    document.getElementById('btnQuickComplete').addEventListener('click', () =>
+      completeCurrentDeck({ earlyStop: false })
+    );
+    document.getElementById('btnSoundToggle').addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      AUDIO.setEnabled(state.soundEnabled);
+      saveState();
+      renderDock();
+      showToast(state.soundEnabled ? 'Studio chimes enabled.' : 'Studio chimes muted.');
+    });
+    document.getElementById('undoBtn').addEventListener('click', undoLastChange);
+    document.getElementById('exportCardQuickBtn').addEventListener('click', exportQuestCardPng);
+    document.getElementById('exportCardDrawerBtn').addEventListener('click', exportQuestCardPng);
+
+    // Session Popover Controls
+    document.getElementById('spaceSelector').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-space]');
+      if (!btn || btn.dataset.space === state.space) return;
+      state.space = btn.dataset.space;
+      dealFreshDeck({ keepLocked: false });
+    });
+
+    document.getElementById('energySelector').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-energy]');
+      if (!btn || btn.dataset.energy === state.energy) return;
+      state.energy = btn.dataset.energy;
+      dealFreshDeck({ keepLocked: false });
+    });
+
+    document.getElementById('durationSelector').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-duration]');
+      if (!btn) return;
+      const dur = Number(btn.dataset.duration);
+      if (dur === state.duration) return;
+      state.duration = dur;
+      dealFreshDeck({ keepLocked: true });
+    });
+
+    document.getElementById('focusBucketSelect').addEventListener('change', (e) => {
+      state.focusBucket = e.target.value;
+      dealFreshDeck({ keepLocked: false });
+    });
+
+    document.getElementById('quickMenusStrip').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-qmenu]');
+      if (!btn) return;
+      loadQuickMenu(btn.dataset.qmenu);
+    });
+
+    // Joint Guard Popover
+    document.getElementById('jointChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-joint]');
+      if (!btn) return;
+      const jId = btn.dataset.joint;
+      pushUndoSnapshot();
+      if (state.flaggedJoints.includes(jId)) {
+        state.flaggedJoints = state.flaggedJoints.filter((x) => x !== jId);
+      } else {
+        state.flaggedJoints.push(jId);
+        autoProtectDeckForJoints(jId);
+      }
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('btnClearJoints').addEventListener('click', () => {
+      pushUndoSnapshot();
+      state.flaggedJoints = [];
+      saveState();
+      showToast('Joint Guard cleared.');
+      renderAll();
+    });
+
+    // Runner Sanctuary Modal
     document.getElementById('btnRunnerClose').addEventListener('click', closeRunner);
+    document.getElementById('runnerViewToggle').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-rview]');
+      if (!btn || btn.dataset.rview === runnerView) return;
+      runnerView = btn.dataset.rview;
+      syncRunnerVisualMode();
+    });
+    document.getElementById('btnRunnerSwap').addEventListener('click', () => {
+      const item = getActiveRunnerCard();
+      if (item) swapSingleCard(item.card.uid);
+    });
     document.getElementById('btnPacerPlay').addEventListener('click', togglePacer);
     document.getElementById('btnPacerReset').addEventListener('click', resetPacerVisual);
     document.getElementById('btnPacerSound').addEventListener('click', () => {
       state.soundEnabled = !state.soundEnabled;
+      AUDIO.setEnabled(state.soundEnabled);
       saveState();
-      applyThemeAndAudio();
-      document.getElementById('btnPacerSound').textContent = state.soundEnabled ? '🔔 Chimes On' : '🔕 Muted';
+      document.getElementById('btnPacerSound').textContent = state.soundEnabled ? 'Chimes On' : 'Chimes Off';
+      renderDock();
     });
-    document.getElementById('btnRunnerNext').addEventListener('click', advanceRunner);
+    document.getElementById('btnBankEarly').addEventListener('click', () =>
+      completeCurrentDeck({ earlyStop: true })
+    );
     document.getElementById('btnRunnerPrev').addEventListener('click', retreatRunner);
-    document.getElementById('btnBankEarly').addEventListener('click', () => completeCurrentDeck({ earlyStop: true }));
-    document.getElementById('btnRunnerSwap').addEventListener('click', () => {
-      const card = state.deck[runner.cardIndex];
-      if (card) swapSingleCard(card.uid);
+    document.getElementById('btnRunnerNext').addEventListener('click', advanceRunner);
+
+    // Demo Modal
+    document.getElementById('btnDemoClose').addEventListener('click', closeDemoModal);
+    document.getElementById('btnDemoPlayToggle').addEventListener('click', () => {
+      if (!demoCtrl) return;
+      const next = !demoCtrl.isPlaying();
+      demoCtrl.setPlaying(next);
+      document.getElementById('btnDemoPlayToggle').textContent = next ? 'Pause' : 'Play';
+      if (next) {
+        document.querySelectorAll('#demoPhaseBtns [data-demo-pose]').forEach((b) => b.classList.remove('active'));
+      }
+    });
+    document.getElementById('demoPhaseBtns').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-demo-pose]');
+      if (!btn || !demoCtrl) return;
+      demoCtrl.setPose(Number(btn.dataset.demoPose));
+      document.getElementById('btnDemoPlayToggle').textContent = 'Play';
+      document.querySelectorAll('#demoPhaseBtns [data-demo-pose]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+    });
+    document.getElementById('demoModeTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-dmode]');
+      if (!btn || btn.dataset.dmode === demoMode) return;
+      demoMode = btn.dataset.dmode;
+      renderDemoContent();
     });
 
-    // Picker Modal Events
+    // Picker Modal
     document.getElementById('btnPickerClose').addEventListener('click', closePicker);
     document.getElementById('pickerSearch').addEventListener('input', renderPickerList);
     document.getElementById('pickerShowAll').addEventListener('change', renderPickerList);
     document.getElementById('pickerList').addEventListener('click', (e) => {
-      const item = e.target.closest('[data-pick-ex]');
-      if (!item || item.disabled || !pickerContext) return;
-      const ex = getExerciseById(item.dataset.pickEx);
-      if (!ex) return;
-      if (state.deck.some((c) => c.exerciseId === ex.id)) {
-        showToast('That move is already in your deck.');
-        return;
-      }
-
-      if (pickerContext.mode === 'swap') {
-        const idx = state.deck.findIndex((c) => c.uid === pickerContext.cardUid);
-        if (idx !== -1) {
-          const locked = state.deck[idx].locked;
-          state.deck[idx] = createDeckCard(ex);
-          state.deck[idx].locked = locked;
-          state.swapsMade = (state.swapsMade || 0) + 1;
-          unlockBadge('card_alchemist');
-        }
-      } else {
-        state.deck.push(createDeckCard(ex));
-      }
-      state.activeMenuId = null;
-      saveState();
-      AUDIO.cardSwap();
-      closePicker();
-      renderAll();
-      showToast(`Card ready: ${ex.name}`);
+      const btn = e.target.closest('[data-pick-ex]');
+      if (btn) applyPickerSelection(btn.dataset.pickEx);
     });
 
-    // Complete Modal Events
-    document.getElementById('btnCloseComplete').addEventListener('click', () => {
-      const preset = document.getElementById('completePresetSelect').value;
-      if (preset) {
-        state.presetStation = preset;
-        state.xp += 10;
-        unlockBadge('preset_pro');
-        saveState();
-        renderAll();
-        showToast('🚪 Station pre-set saved (+10 XP for Future You!)');
-      }
-      document.getElementById('completeModal').classList.add('hidden');
-    });
+    // Complete Modal
+    document.getElementById('btnCloseComplete').addEventListener('click', closeCompleteModal);
 
-    // Joint Armor View Events
+    // Custom Move Modal
+    document.getElementById('btnOpenCustomMove').addEventListener('click', openCustomMoveModal);
+    document.getElementById('btnCustomClose').addEventListener('click', closeCustomMoveModal);
+    document.getElementById('customMoveForm').addEventListener('submit', handleCustomMoveSubmit);
+
+    // Armor Pane Controls
     document.getElementById('btnFloorMinus').addEventListener('click', () => {
       state.weeklyFloor = Math.max(1, state.weeklyFloor - 1);
       saveState();
@@ -1839,79 +2419,48 @@
       saveState();
       renderAll();
     });
-    document.getElementById('btnSavePreset').addEventListener('click', () => {
-      state.presetStation = document.getElementById('presetStationSelect').value;
-      unlockBadge('preset_pro');
-      saveState();
-      renderAll();
-      showToast('🚪 Open Invitation saved to Quest Deck!');
-    });
     document.getElementById('armorRingsGrid').addEventListener('click', (e) => {
-      const card = e.target.closest('[data-roll-bucket]');
-      if (!card) return;
-      const b = card.dataset.rollBucket;
-      state.focusBucket = b;
-      if (b === 'recovery') state.energy = 'low';
+      const btn = e.target.closest('[data-ring-bucket]');
+      if (!btn) return;
+      state.focusBucket = btn.dataset.ringBucket;
+      closeDrawer();
       dealFreshDeck({ keepLocked: false });
-      switchTab('quest');
     });
-
-    // Backup / Restore JSON
-    document.getElementById('btnExportData').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `tensegrity-quest-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Backup JSON downloaded!');
-    });
-
+    document.getElementById('btnExportData').addEventListener('click', exportJsonBackup);
     document.getElementById('inputImportData').addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(reader.result);
-          const clean = sanitizeState(parsed);
-          if (!clean) throw new Error('Invalid backup structure');
-          state = clean;
-          saveState();
-          renderAll();
-          showToast('Backup restored!');
-        } catch (err) {
-          showToast('Could not read backup file.');
-        }
-      };
-      reader.readAsText(file);
+      importJsonBackup(e.target.files?.[0]);
       e.target.value = '';
     });
 
-    // Move Codex Events
-    document.getElementById('codexSearch').addEventListener('input', renderCodexView);
+    // Codex Controls
+    document.getElementById('codexSearch').addEventListener('input', renderCodex);
     document.getElementById('codexFilters').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-codex-filter]');
       if (!btn) return;
       activeCodexFilter = btn.dataset.codexFilter;
-      renderCodexView();
+      document.querySelectorAll('#codexFilters .pop-pill').forEach((p) => {
+        p.classList.toggle('active', p.dataset.codexFilter === activeCodexFilter);
+      });
+      renderCodex();
     });
     document.getElementById('codexGrid').addEventListener('click', (e) => {
+      const demoBtn = e.target.closest('[data-codex-demo]');
+      if (demoBtn) {
+        const ex = getExerciseById(demoBtn.dataset.codexDemo);
+        if (ex) openDemoModal(ex);
+        return;
+      }
       const addBtn = e.target.closest('[data-codex-add]');
       if (addBtn) {
         const ex = getExerciseById(addBtn.dataset.codexAdd);
         if (ex) {
-          if (state.deck.some((c) => c.exerciseId === ex.id)) {
-            showToast(`"${ex.name}" is already in your Quest Deck`);
-            return;
-          }
+          pushUndoSnapshot();
           state.deck.push(createDeckCard(ex));
           state.activeMenuId = null;
           saveState();
           AUDIO.cardSwap();
           renderAll();
-          showToast(`＋ Added "${ex.name}" to Quest Deck`);
+          showToast(`Added "${ex.name}" to your deck.`);
         }
         return;
       }
@@ -1922,140 +2471,109 @@
           ? state.favorites.filter((x) => x !== id)
           : [...state.favorites, id];
         saveState();
-        renderCodexView();
+        renderCodex();
         return;
       }
-      const snzBtn = e.target.closest('[data-codex-snooze]');
-      if (snzBtn) {
-        const id = snzBtn.dataset.codexSnooze;
+      const snoozeBtn = e.target.closest('[data-codex-snooze]');
+      if (snoozeBtn) {
+        const id = snoozeBtn.dataset.codexSnooze;
         state.snoozed = state.snoozed.includes(id)
           ? state.snoozed.filter((x) => x !== id)
           : [...state.snoozed, id];
         saveState();
-        renderCodexView();
+        renderCodex();
       }
     });
 
-    // Custom Move Modal
-    document.getElementById('btnOpenCustomMove').addEventListener('click', () => {
-      document.getElementById('customMoveModal').classList.remove('hidden');
-    });
-    document.getElementById('btnCustomClose').addEventListener('click', () => {
-      document.getElementById('customMoveModal').classList.add('hidden');
-    });
-    document.getElementById('customMoveForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const name = document.getElementById('cmName').value.trim();
-      if (!name) return;
-      const pacer = document.getElementById('cmPacer').value;
-      const energyChoice = document.getElementById('cmEnergy').value;
-      const doseRaw = (document.getElementById('cmDose').value || '').trim();
-      const spaces = [];
-      if (document.getElementById('cmUpstairs').checked) spaces.push('upstairs');
-      if (document.getElementById('cmDownstairs').checked) spaces.push('downstairs');
-      if (document.getElementById('cmTravel').checked) spaces.push('travel');
-      const finalSpaces = spaces.length ? spaces : ['upstairs', 'downstairs', 'travel'];
-
-      // Parse user's Dose Label (e.g. "2 × 8 slow reps", "3 x 20s per side", "1 × 6 breaths")
-      const doseMatch = doseRaw.match(/(\d+)\s*[x×]\s*(\d+)\s*(s|sec)?/i);
-      const parsedSets = doseMatch ? Math.max(1, Math.min(5, Number(doseMatch[1]))) : 2;
-      const parsedVal = doseMatch ? Math.max(1, Math.min(180, Number(doseMatch[2]))) : null;
-      const parsedPerSide = /per\s*side|each\s*(side|way|leg|arm)/i.test(doseRaw);
-
-      const energyList =
-        energyChoice === 'low'
-          ? ['low', 'steady', 'playful']
-          : energyChoice === 'steady'
-            ? ['steady', 'playful']
-            : ['playful'];
-
-      const posture =
-        energyChoice === 'low'
-          ? finalSpaces.includes('upstairs') && !finalSpaces.includes('downstairs')
-            ? 'seated'
-            : 'floor'
-          : 'standing';
-
-      const newEx = {
-        id: 'custom_' + Date.now().toString(36),
-        name,
-        bucket: document.getElementById('cmBucket').value,
-        chainType: 'ckc',
-        spaces: finalSpaces,
-        equipment: ['none'],
-        energy: energyList,
-        posture,
-        jointLoad: [],
-        dose: doseRaw || undefined,
-        sets: parsedSets,
-        reps: pacer === 'hold' || pacer === 'flow' ? null : (parsedVal || (pacer === 'breath' ? 6 : 8)),
-        holdSec: pacer === 'hold' || pacer === 'flow' ? (parsedVal || (pacer === 'flow' ? 60 : 25)) : null,
-        perSide: parsedPerSide,
-        pacerMode: pacer,
-        tempo:
-          pacer === 'breath'
-            ? { inhale: 4, hold: 1, exhale: 7, labels: ['360° Inhale', 'Pause', 'Vagal Exhale'] }
-            : { up: 2, hold: 1, down: 3, labels: ['Move Smooth', 'Control', '3s Lower'] },
-        cues: document.getElementById('cmCues').value.trim() || 'Soft joints, slow controlled tempo, stop before shaking.',
-        breathCue: document.getElementById('cmBreath').value.trim() || '360° rib breath — exhale from pelvic floor upward.',
-        tensegrityTip: 'Custom studio card.',
-        source: 'Custom Move'
-      };
-      state.customExercises.push(newEx);
-      state.deck.push(createDeckCard(newEx));
-      state.activeMenuId = null;
+    // Guide Theme Switcher
+    document.getElementById('themeToggleGroup').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-theme-choice]');
+      if (!btn) return;
+      state.theme = btn.dataset.themeChoice === 'light' ? 'light' : 'dark';
       saveState();
-      e.target.reset();
-      document.getElementById('customMoveModal').classList.add('hidden');
-      renderAll();
-      showToast(`✨ Saved "${name}" & added to your Quest Deck!`);
+      applyTheme();
     });
 
-    // Backdrop clicks & Escape key
-    document.querySelectorAll('.modal-backdrop').forEach((bd) => {
-      bd.addEventListener('click', (e) => {
-        if (e.target !== bd) return;
-        if (bd.id === 'runnerModal') closeRunner();
-        else if (bd.id === 'pickerModal') closePicker();
-        else bd.classList.add('hidden');
-      });
-    });
-
+    // Safe Keyboard Shortcuts (AGENTS.md compliant)
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        if (runner.open) closeRunner();
-        closePicker();
-        document.getElementById('completeModal').classList.add('hidden');
-        document.getElementById('customMoveModal').classList.add('hidden');
-        const bm = document.getElementById('basicsModal');
-        if (bm) bm.classList.add('hidden');
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        if (e.key === 'Escape') {
+          closePicker();
+          closeCustomMoveModal();
+        }
+        return;
       }
-    });
 
-    function stopAllMediaAndTimers() {
-      stopPacer(false);
-      if (AUDIO && typeof AUDIO.stopAll === 'function') {
-        AUDIO.stopAll();
+      if (e.key === 'Escape') {
+        if (!document.getElementById('demoModal').hidden) return closeDemoModal();
+        if (!document.getElementById('pickerModal').hidden) return closePicker();
+        if (!document.getElementById('customMoveModal').hidden) return closeCustomMoveModal();
+        if (!document.getElementById('completeModal').hidden) return closeCompleteModal();
+        if (runner.open) return closeRunner();
+        closePopovers();
+        closeDrawer();
+        return;
       }
-    }
-    window.addEventListener('pagehide', stopAllMediaAndTimers);
-    window.addEventListener('beforeunload', stopAllMediaAndTimers);
-    window.addEventListener('message', (e) => {
-      if (e.data && e.data.type === 'fddStopAudio') {
-        stopAllMediaAndTimers();
+
+      if (!state.welcomeSeen) return;
+
+      if (e.code === 'Space') {
+        if (tag === 'BUTTON' || tag === 'A') return;
+        e.preventDefault();
+        if (runner.open) {
+          togglePacer();
+        } else if (
+          document.getElementById('pickerModal').hidden &&
+          document.getElementById('customMoveModal').hidden &&
+          document.getElementById('completeModal').hidden &&
+          document.getElementById('studioDrawer').hidden
+        ) {
+          openRunner();
+        }
+        return;
+      }
+
+      if ((e.key === 'r' || e.key === 'R') && !runner.open) {
+        dealFreshDeck();
+      } else if ((e.key === 'z' || e.key === 'Z') && !runner.open) {
+        undoLastChange();
       }
     });
   }
 
-  /* ------------------------------------------------------------------------
-     BOOT
-     ------------------------------------------------------------------------ */
+  function renderAll() {
+    applyTheme();
+    renderWelcomeGate();
+    renderTopRail();
+    renderStageDeck();
+    renderDock();
+    renderSessionPopover();
+    renderJointGuardPopover();
+    renderArmorPane();
+    postIframeHeight();
+  }
+
   function init() {
+    AUDIO.setEnabled(state.soundEnabled);
+    renderFieldGuide();
     bindEvents();
-    if (!state.deck || !state.deck.length) {
-      dealFreshDeck({ keepLocked: false, silent: true });
+
+    if (!state.deck.length) {
+      dealFreshDeck({ skipUndo: true, silent: true });
     } else {
       renderAll();
+    }
+
+    if ('ResizeObserver' in window) {
+      const shell = document.getElementById('appShell');
+      if (shell) new ResizeObserver(postIframeHeight).observe(shell);
+    }
+    window.addEventListener('resize', postIframeHeight);
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
+      navigator.serviceWorker.register('sw.js?v=2.1.0').catch(() => {});
     }
   }
 
