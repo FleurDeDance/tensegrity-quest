@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=2.1.0" />
+  <link rel="stylesheet" href="styles.css?v=2.2.0" />
 </head>
 <body data-theme="dark">
   <div class="app-page" id="appShell">
@@ -95,6 +95,13 @@
             <span class="brand-name">Fleur de Dance</span>
           </button>
 
+          <button type="button" class="rail-pill" id="backStartBtn" title="Back to Start / Body Check-In">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              <path d="M10.5 3.5L6 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Start</span>
+          </button>
+
           <button type="button" class="rail-pill session-trigger-pill" id="sessionPopoverBtn" aria-haspopup="true" aria-expanded="false" title="Choose Gear Room, Energy, Time Window, or Quick Menus">
             <span class="mode-dot"></span>
             <span id="sessionTriggerLabel">Zero-Gear &middot; Steady &middot; 8m</span>
@@ -152,6 +159,14 @@
               </div>
               <h1 class="deck-title" id="deckTitle">Smart Balanced Deck &middot; Zero-Gear</h1>
               <p class="deck-subtitle" id="deckSubtitle">Soft, unlocked joints &middot; 360&deg; breath &middot; Stop early anytime for full credit.</p>
+              <details class="deck-glossary">
+                <summary>New to these terms? Plain-English Key (Closed Chain, Tempo, IAP)</summary>
+                <div class="deck-glossary-grid">
+                  <span><strong>Closed Chain:</strong> Hands or feet press into the floor/wall for extra joint stability.</span>
+                  <span><strong>Tempo (e.g. 2-2-3):</strong> Seconds to move (2s lift &middot; 2s hold &middot; 3s slow lower) so muscles control the joint.</span>
+                  <span><strong>360&deg; Breath &amp; IAP:</strong> Gentle ribcage expansion all around your waist to cushion your spine without gripping.</span>
+                </div>
+              </details>
             </div>
             <div class="deck-head-right">
               <span class="next-focus-tag" id="missionNextFocus">Next focus: Shoulder Armor</span>
@@ -216,7 +231,12 @@
 
     <div class="floating-popover session-popover" id="sessionPopover" role="dialog" aria-label="Session Setup and Quick Menus" hidden>
       <div class="pop-section">
-        <span class="pop-heading">Space &amp; Gear Filter</span>
+        <div class="drawer-sec-top">
+          <span class="pop-heading">Space &amp; Gear Filter</span>
+          <button type="button" class="icon-close-btn" data-close-popover aria-label="Close">
+            <svg viewBox="0 0 18 18" width="14" height="14" fill="none"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
         <div class="pop-pill-row" id="spaceSelector">
           <button type="button" class="pop-pill active" data-space="upstairs">Zero-Gear</button>
           <button type="button" class="pop-pill" data-space="downstairs">Home Gym</button>
@@ -269,7 +289,12 @@
       <div class="pop-section">
         <div class="drawer-sec-top">
           <span class="pop-heading">Joint Guard Safety Filter</span>
-          <button type="button" class="micro-btn" id="btnClearJoints" hidden>Clear All</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="micro-btn" id="btnClearJoints" hidden>Clear All</button>
+            <button type="button" class="icon-close-btn" data-close-popover aria-label="Close">
+              <svg viewBox="0 0 18 18" width="14" height="14" fill="none"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+          </div>
         </div>
         <p class="pop-hint">Tap any tender or unstable joint today to automatically swap out loaded moves.</p>
         <div class="joint-chips-grid" id="jointChips"></div>
@@ -674,9 +699,9 @@
 
   </div>
 
-  <script src="data.js?v=2.1.0"></script>
-  <script src="audio.js?v=2.1.0"></script>
-  <script src="diagrams.js?v=2.1.0"></script>
-  <script src="app.js?v=2.1.0"></script>
+  <script src="data.js?v=2.2.0"></script>
+  <script src="audio.js?v=2.2.0"></script>
+  <script src="diagrams.js?v=2.2.0"></script>
+  <script src="app.js?v=2.2.0"></script>
 </body>
 </html>

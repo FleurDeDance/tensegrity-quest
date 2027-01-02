@@ -1515,6 +1515,14 @@
       return;
     }
 
+    const CHAIN_TIPS = {
+      ckc: 'Closed Chain: hands or feet press into a steady surface (floor/wall/chair) for built-in joint support.',
+      open: 'Open Chain: limb moves freely through space using slow, controlled muscle tension.',
+      proprioception: 'Proprioception (Joint Sense): trains your brain to feel exact joint position without looking.',
+      somatic: 'Somatic / Dance: smooth, flowing full-body movement and coordination.',
+      recovery: 'Floor / Vagal: calm nervous-system reset and gentle decompression.'
+    };
+
     const lockSvg = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.6" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
     const removeSvg = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
@@ -1525,16 +1533,20 @@
         const bucket = DATA.BUCKETS[ex.bucket] || DATA.BUCKETS.shoulders;
         const dose = formatCardDose(card, ex);
         const pacerTag = formatPacerTag(ex);
+        const chainTip = CHAIN_TIPS[ex.chainType] || 'Movement style category';
+        const pacerTip = ex.pacerMode === 'breath'
+          ? 'Guided breathing cadence in seconds (inhale - slow exhale).'
+          : 'Slow movement rhythm in seconds (lift - pause - slow lower) for joint control.';
         return `
           <article class="move-card ${card.locked ? 'is-locked' : ''}" style="--bcol:${bucket.color}" data-card-uid="${card.uid}">
             <div class="mc-top">
               <span class="mc-bucket">${escapeHtml(bucket.name)}</span>
-              <span class="mc-chain">${escapeHtml(DATA.CHAIN_LABELS[ex.chainType] || ex.chainType)}</span>
+              <span class="mc-chain mc-tip" title="${escapeHtml(chainTip)}">${escapeHtml(DATA.CHAIN_LABELS[ex.chainType] || ex.chainType)}</span>
             </div>
             <h2 class="mc-title">${escapeHtml(ex.name)}</h2>
             <div class="mc-dose-row">
               <span>${escapeHtml(dose)}</span>
-              <span class="mc-pacer-tag">&middot; ${escapeHtml(pacerTag)}</span>
+              <span class="mc-pacer-tag mc-tip" title="${escapeHtml(pacerTip)}">&middot; ${escapeHtml(pacerTag)}</span>
             </div>
             <p class="mc-cue">${escapeHtml(ex.cues)}</p>
             <div class="mc-actions">
@@ -2187,19 +2199,26 @@
       openPopover('session');
     });
 
-    document.getElementById('brandHomeBtn').addEventListener('click', () => {
+    function returnToStart() {
+      stopAllMediaAndTimers();
       closePopovers();
       closeDrawer();
       welcomeEnergyChoice = state.energy;
       state.welcomeSeen = false;
       saveState();
       renderWelcomeGate();
-    });
+    }
+
+    document.getElementById('brandHomeBtn').addEventListener('click', returnToStart);
+    document.getElementById('backStartBtn').addEventListener('click', returnToStart);
 
     // Top Rail Triggers
     document.getElementById('sessionPopoverBtn').addEventListener('click', () => openPopover('session'));
     document.getElementById('jointGuardPopoverBtn').addEventListener('click', () => openPopover('guard'));
     document.getElementById('popoverBackdrop').addEventListener('click', closePopovers);
+    document.querySelectorAll('[data-close-popover]').forEach((btn) => {
+      btn.addEventListener('click', closePopovers);
+    });
 
     document.getElementById('goalPillBtn').addEventListener('click', () => openDrawer('armor'));
     document.getElementById('drawerOpenBtn').addEventListener('click', () => openDrawer(activeDrawerTab));
